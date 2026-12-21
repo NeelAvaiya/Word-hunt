@@ -1,0 +1,77 @@
+# Echo Hunter
+
+A voice-controlled English pronunciation game for the browser. Alien ships carrying
+English words fly toward your ship; say a word out loud to destroy its alien.
+
+- **Pronounce mode**: say the word shown on the alien (homophones such as "write" for "right" count).
+- **Synonym mode**: say a word with the same meaning ("big" → "large"). The shown word does not count.
+- Easy / Medium / Hard word lists (50 words each), 3 lives, combo multiplier up to x5, a new wave every 10 kills.
+- Tap the speaker icon on an alien to hear the word; the game slows down while it plays.
+- **Typing mode** for browsers without speech recognition, or if you deny the microphone.
+
+Static site: Vite + TypeScript, Canvas 2D, Web Speech API, Web Audio API, `localStorage`.
+No backend, no image or sound files.
+
+## Run
+
+Requires Node.js 18 or newer.
+
+```bash
+npm install
+npm run dev       # http://localhost:5173
+```
+
+The microphone only works on **HTTPS or `localhost`**. To test on a phone, either deploy
+the build to an HTTPS host or open the dev server through an HTTPS tunnel
+(for example `npx localtunnel --port 5173` or `cloudflared tunnel --url http://localhost:5173`).
+Opening `http://<your-lan-ip>:5173` on a phone works only in typing mode.
+
+## Test
+
+```bash
+npm test          # Vitest unit tests: matcher, game rules, word deck, word data
+```
+
+## Build and deploy
+
+```bash
+npm run build     # type-checks, then writes static files to dist/
+npm run preview   # serve dist/ locally to check it
+```
+
+`dist/` is plain static files with relative paths, so it can be hosted anywhere that
+serves HTTPS: GitHub Pages, Netlify, Vercel, Cloudflare Pages, S3 + CloudFront, or
+any web server. Upload the contents of `dist/`; no server configuration is needed.
+
+## Supported browsers
+
+| Browser | Voice | Typing |
+| --- | --- | --- |
+| Chrome (desktop, Android) | Yes | Yes |
+| Edge (desktop) | Yes | Yes |
+| Safari (macOS 14.1+, iOS 14.5+) | Yes | Yes |
+| Firefox (desktop, Android) | No: falls back to typing mode | Yes |
+| Other Chromium browsers (Brave, Opera, Samsung Internet) | Varies; typing mode if unavailable | Yes |
+
+Notes:
+- Chrome and Edge send microphone audio to an online speech service, so voice mode
+  needs an internet connection. A network error is shown if that service is unreachable.
+- On Android, Chrome may play a short beep each time recognition restarts after silence.
+
+## Project structure
+
+```
+src/
+  main.ts               bootstrapping, screen switching, wiring
+  data/words.ts         150 word entries (word, level, synonyms, homophones, meaning)
+  speech/matcher.ts     pure normalising and matching functions
+  speech/recognizer.ts  SpeechRecognition wrapper (auto-restart, error mapping)
+  speech/speaker.ts     speechSynthesis wrapper (mutes matching while speaking)
+  game/rules.ts         pure rules: lives, score, combo, waves, difficulty curve
+  game/deck.ts          no-repeat word deck
+  game/game.ts          game loop (requestAnimationFrame + delta time)
+  game/entities.ts      ship / alien / laser / particle data and helpers
+  game/render.ts        canvas drawing
+  game/sfx.ts           Web Audio sound effects
+  ui/                   HUD, screens, DOM helpers
+```

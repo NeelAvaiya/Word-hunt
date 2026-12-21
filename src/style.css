@@ -1,0 +1,710 @@
+:root {
+  --bright: #d6ffd0;
+  --green: #6dff6a;
+  --mid: #3bbf3a;
+  --dim: #1f6b1f;
+  --dark: #061806;
+  --font: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  --app-h: 100vh;
+  color-scheme: dark;
+}
+
+@supports (height: 100dvh) {
+  :root {
+    --app-h: 100dvh;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  color: var(--green);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.45;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+}
+
+#app {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: var(--app-h);
+  overflow: hidden;
+  text-shadow: 0 0 6px rgba(109, 255, 106, 0.35);
+  animation: flicker 6s infinite steps(1);
+}
+
+/* ---------------------------------------------------------------- screens */
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+.screen.active {
+  display: flex;
+}
+
+.screen[hidden] {
+  display: none !important;
+}
+
+.panel {
+  margin: auto;
+  width: min(680px, 100%);
+  padding: 8px 0;
+}
+
+.panel.narrow {
+  width: min(380px, 100%);
+}
+
+.overlay {
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.82);
+  backdrop-filter: blur(2px);
+}
+
+h1,
+h2,
+h3 {
+  color: var(--bright);
+  letter-spacing: 0.06em;
+  margin: 0.4em 0;
+  outline: none;
+}
+
+.title {
+  font-size: clamp(2.2rem, 10vw, 4.4rem);
+  line-height: 1;
+  text-transform: uppercase;
+  text-shadow: 0 0 12px rgba(109, 255, 106, 0.8), 0 0 2px #fff;
+}
+
+.title.small {
+  font-size: clamp(1.8rem, 7vw, 3rem);
+}
+
+.tagline {
+  color: var(--mid);
+  margin-top: 0.2em;
+}
+
+p {
+  margin: 0.6em 0;
+}
+
+b,
+strong {
+  color: var(--bright);
+}
+
+/* ---------------------------------------------------------------- controls */
+
+button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 18px;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--green);
+  background: rgba(20, 70, 20, 0.35);
+  border: 1px solid var(--mid);
+  border-radius: 3px;
+  cursor: pointer;
+  text-shadow: inherit;
+  touch-action: manipulation;
+}
+
+button:hover {
+  background: rgba(40, 120, 40, 0.4);
+}
+
+button:focus-visible,
+input:focus-visible,
+summary:focus-visible,
+.seg input:focus-visible + span {
+  outline: 2px solid var(--bright);
+  outline-offset: 2px;
+}
+
+.btn-primary {
+  background: var(--green);
+  color: #000;
+  border-color: var(--green);
+  text-shadow: none;
+}
+
+.btn-primary:hover {
+  background: var(--bright);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: var(--dim);
+}
+
+.link {
+  background: none;
+  border: none;
+  padding: 0 4px;
+  text-decoration: underline;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.field {
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+  margin: 12px 0;
+  padding: 8px 12px 10px;
+}
+
+legend {
+  padding: 0 6px;
+  color: var(--mid);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.85rem;
+}
+
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.seg label {
+  flex: 1 1 0;
+  min-width: 90px;
+  position: relative;
+}
+
+.seg input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+}
+
+.seg span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+  cursor: pointer;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.seg input:checked + span {
+  background: var(--green);
+  color: #000;
+  border-color: var(--green);
+  text-shadow: none;
+}
+
+.hint {
+  color: var(--mid);
+  font-size: 0.9rem;
+}
+
+.highscore {
+  font-size: 1.1rem;
+}
+
+.notice {
+  border: 1px solid var(--mid);
+  background: rgba(30, 90, 30, 0.2);
+  padding: 10px 12px;
+  border-radius: 3px;
+  margin: 12px 0;
+}
+
+.notice.bad {
+  border-color: var(--bright);
+  background: rgba(214, 255, 208, 0.08);
+  color: var(--bright);
+}
+
+.howto {
+  border-top: 1px solid var(--dim);
+  margin-top: 10px;
+  padding-top: 6px;
+}
+
+.howto summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.howto li {
+  margin: 0.4em 0;
+}
+
+/* ---------------------------------------------------------------- mic check */
+
+.say-ready {
+  font-size: 1.2rem;
+}
+
+.big-word {
+  font-size: 1.8rem;
+  color: var(--bright);
+  font-weight: 700;
+}
+
+.mic-row {
+  margin: 10px 0;
+}
+
+.mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  text-transform: lowercase;
+  letter-spacing: 0.04em;
+}
+
+button.mic {
+  padding: 0 10px;
+  text-transform: lowercase;
+  background: transparent;
+  border-color: var(--dim);
+}
+
+.mic-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--dim);
+  flex: none;
+}
+
+.mic[data-status='listening'] .mic-dot {
+  background: var(--green);
+  border-color: var(--green);
+  box-shadow: 0 0 10px var(--green);
+}
+
+.mic[data-status='starting'] .mic-dot,
+.mic[data-status='muted'] .mic-dot {
+  border-color: var(--green);
+  background: transparent;
+}
+
+.mic[data-status='error'] {
+  color: var(--bright);
+}
+
+.mic[data-status='error'] .mic-dot {
+  border-color: var(--bright);
+  background: repeating-linear-gradient(45deg, var(--bright) 0 2px, transparent 2px 4px);
+}
+
+.mic[data-status='typing'] .mic-dot {
+  border-radius: 2px;
+  border-color: var(--mid);
+}
+
+.heard {
+  min-height: 1.5em;
+  margin: 4px 0;
+  color: var(--mid);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------------------------------------------------------- game */
+
+.screen.game {
+  padding: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: max(4px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 4px
+    max(10px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--dim);
+  font-size: 15px;
+  flex: none;
+}
+
+.hud .stat small {
+  color: var(--mid);
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+}
+
+.hud .stat b {
+  font-size: 1.1rem;
+}
+
+#hud-combo.hot {
+  color: #fff;
+  text-shadow: 0 0 10px var(--green);
+}
+
+.hud #hud-mic {
+  margin-left: auto;
+}
+
+.lives {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.life-icon {
+  width: 20px;
+  height: 20px;
+  background: var(--green);
+  clip-path: polygon(50% 0, 66% 45%, 100% 85%, 62% 74%, 50% 100%, 38% 74%, 0 85%, 34% 45%);
+  filter: drop-shadow(0 0 4px var(--green));
+  transition: opacity 0.3s;
+}
+
+.life-icon.lost {
+  opacity: 0.15;
+}
+
+.btn-icon {
+  padding: 0;
+  width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pause-icon {
+  width: 14px;
+  height: 16px;
+  border-left: 5px solid currentColor;
+  border-right: 5px solid currentColor;
+}
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#game-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translate(-50%, -8px);
+  max-width: calc(100% - 20px);
+  padding: 6px 12px;
+  background: rgba(0, 0, 0, 0.85);
+  border: 1px solid var(--mid);
+  border-radius: 3px;
+  color: var(--bright);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s, transform 0.15s;
+  text-align: center;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.toast[data-kind='bad'] {
+  border-color: var(--bright);
+}
+
+.hud-bottom {
+  flex: none;
+  border-top: 1px solid var(--dim);
+  padding: 2px max(10px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+}
+
+.type-form {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0 2px;
+}
+
+.type-form[hidden] {
+  display: none;
+}
+
+.type-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  /* 16px+ prevents iOS from zooming on focus */
+  font: 700 18px var(--font);
+  color: var(--bright);
+  background: #000;
+  border: 1px solid var(--mid);
+  border-radius: 3px;
+  caret-color: var(--green);
+}
+
+.type-form input::placeholder {
+  color: var(--dim);
+}
+
+/* ---------------------------------------------------------------- game over */
+
+.new-high {
+  font-size: 1.3rem;
+  color: #fff;
+  font-weight: 700;
+}
+
+.results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.results div {
+  border: 1px solid var(--dim);
+  padding: 6px 10px;
+  border-radius: 3px;
+}
+
+.results dt {
+  color: var(--mid);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.results dd {
+  margin: 0;
+  font-size: 1.5rem;
+  color: var(--bright);
+  font-weight: 700;
+}
+
+.missed {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.missed-item {
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+  padding: 8px 12px;
+}
+
+.missed-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.missed-word {
+  font-size: 1.4rem;
+}
+
+.missed-level {
+  color: var(--mid);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+}
+
+.btn-hear {
+  margin-left: auto;
+}
+
+.missed-meaning {
+  margin: 4px 0;
+}
+
+.missed-syn {
+  margin: 2px 0;
+  color: var(--mid);
+}
+
+.missed-syn span {
+  color: var(--dim);
+}
+
+/* ---------------------------------------------------------------- post effects */
+
+.fx {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+
+.fx-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.3) 3px,
+    rgba(0, 0, 0, 0) 4px
+  );
+}
+
+.fx-noise {
+  inset: -100px;
+  opacity: 0.07;
+  background-repeat: repeat;
+  animation: grain 0.6s steps(6) infinite;
+}
+
+.fx-vignette {
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 52%, rgba(0, 0, 0, 0.55) 80%, rgba(0, 0, 0, 0.9) 100%);
+}
+
+@keyframes grain {
+  0% { transform: translate(0, 0); }
+  17% { transform: translate(-37px, 21px); }
+  33% { transform: translate(24px, -48px); }
+  50% { transform: translate(-61px, -13px); }
+  67% { transform: translate(45px, 39px); }
+  83% { transform: translate(-12px, 57px); }
+  100% { transform: translate(0, 0); }
+}
+
+@keyframes flicker {
+  0% { opacity: 1; }
+  41% { opacity: 0.96; }
+  42% { opacity: 1; }
+  77% { opacity: 0.97; }
+  78% { opacity: 1; }
+}
+
+/* No flicker or grain animation for players who prefer reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  #app,
+  .fx-noise {
+    animation: none;
+  }
+  .toast,
+  .life-icon {
+    transition: none;
+  }
+}
+
+/* Narrow phones: keep the HUD on one row; the mic dot still shows the status. */
+@media (max-width: 440px) {
+  .hud {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding-left: max(6px, env(safe-area-inset-left));
+    padding-right: max(6px, env(safe-area-inset-right));
+  }
+  .hud .stat {
+    display: inline-flex;
+    flex-direction: column;
+    line-height: 1.05;
+    align-items: center;
+  }
+  .hud .stat small {
+    font-size: 0.6rem;
+  }
+  #hud-mic-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .life-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .lives {
+    gap: 4px;
+  }
+}
+
+/* Short landscape phones: tighter HUD so the play area stays big. */
+@media (max-height: 460px) {
+  .hud {
+    font-size: 13px;
+    gap: 2px 10px;
+  }
+  .hud .stat small {
+    font-size: 0.65rem;
+  }
+  .heard {
+    margin: 0;
+  }
+}

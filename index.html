@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#000000" />
+    <meta name="description" content="Echo Hunter: destroy alien ships by saying English words out loud." />
+    <title>Echo Hunter</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Cpath d='M16 4 L20 18 L28 26 L16 22 L4 26 L12 18 Z' fill='none' stroke='%236dff6a' stroke-width='2'/%3E%3C/svg%3E" />
+  </head>
+  <body data-screen="start">
+    <div id="app">
+      <!-- START -->
+      <section id="screen-start" class="screen active" aria-labelledby="title">
+        <div class="panel">
+          <h1 id="title" class="title" tabindex="-1" data-autofocus>Echo&nbsp;Hunter</h1>
+          <p class="tagline">Say the word. Fire the laser. Save the ship.</p>
+
+          <div id="unsupported" class="notice" hidden>
+            <strong>Voice input is not available in this browser.</strong>
+            For voice play, use Chrome, Edge or Safari. You can still play everything in
+            <em>typing mode</em>: type the word and press Enter.
+          </div>
+
+          <fieldset class="field">
+            <legend>Mode</legend>
+            <div class="seg">
+              <label><input type="radio" name="mode" value="pronounce" checked /><span>Pronounce</span></label>
+              <label><input type="radio" name="mode" value="synonym" /><span>Synonym</span></label>
+            </div>
+            <p class="hint" id="mode-hint"></p>
+          </fieldset>
+
+          <fieldset class="field">
+            <legend>Difficulty</legend>
+            <div class="seg">
+              <label><input type="radio" name="difficulty" value="easy" checked /><span>Easy</span></label>
+              <label><input type="radio" name="difficulty" value="medium" /><span>Medium</span></label>
+              <label><input type="radio" name="difficulty" value="hard" /><span>Hard</span></label>
+            </div>
+          </fieldset>
+
+          <p class="highscore">High score: <strong id="start-high">0</strong></p>
+
+          <div class="actions">
+            <button id="btn-start" class="btn-primary" type="button">Start</button>
+            <button id="btn-sound" class="btn-ghost" type="button" aria-pressed="true">Sound: on</button>
+          </div>
+
+          <details class="howto">
+            <summary>How to play</summary>
+            <ul>
+              <li>Alien ships carrying English words fly down toward your ship.</li>
+              <li><b>Pronounce mode:</b> say the word on the alien. <b>Synonym mode:</b> say a word with the same meaning (the shown word itself does not count).</li>
+              <li>You do not need to aim. Any alien whose word you say gets hit.</li>
+              <li>If an alien reaches your ship you lose a life. You have 3 lives.</li>
+              <li>Kill aliens in a row without losing a life to raise your combo up to x5. Every 10 kills starts a faster wave.</li>
+              <li>Tap the speaker icon next to a word to hear how it is pronounced. The game slows down while it plays.</li>
+              <li>The game uses your microphone through your browser's speech recognition. Your browser will ask for permission when you press Start. Chrome and Edge send the audio to an online speech service.</li>
+              <li>No microphone? Use typing mode: type the word and press Enter.</li>
+            </ul>
+          </details>
+        </div>
+      </section>
+
+      <!-- MIC CHECK -->
+      <section id="screen-mic" class="screen" hidden aria-labelledby="mic-title">
+        <div class="panel">
+          <h2 id="mic-title" tabindex="-1" data-autofocus>Microphone check</h2>
+          <p>
+            Echo Hunter listens to your voice. If your browser asks, choose <b>Allow</b> to let it use the
+            microphone. The game only listens while you are playing.
+          </p>
+          <p class="say-ready">Say <span class="big-word">“ready”</span> to start.</p>
+
+          <div class="mic-row">
+            <span id="mic-status" class="mic" data-status="off"><span class="mic-dot"></span><span id="mic-status-label">mic off</span></span>
+          </div>
+          <p id="mic-heard" class="heard" aria-live="polite">heard: …</p>
+
+          <div id="mic-error" class="notice bad" role="alert" hidden>
+            <p id="mic-error-text"></p>
+            <div class="actions">
+              <button id="btn-mic-retry" type="button">Try again</button>
+              <button id="btn-mic-typing" class="btn-primary" type="button">Play in typing mode</button>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button id="btn-mic-anyway" type="button" hidden>Start anyway</button>
+            <button id="btn-mic-back" class="btn-ghost" type="button">Back</button>
+          </div>
+          <p><button id="btn-skip-typing" class="link" type="button">Skip to typing mode</button></p>
+        </div>
+      </section>
+
+      <!-- GAME -->
+      <section id="screen-game" class="screen game" hidden aria-label="Game">
+        <header class="hud">
+          <span id="hud-lives" class="lives" role="img" aria-label="3 of 3 lives left"></span>
+          <span class="stat"><small>score</small> <b id="hud-score">0</b></span>
+          <span class="stat"><small>combo</small> <b id="hud-combo">x1</b></span>
+          <span class="stat"><small>wave</small> <b id="hud-wave">1</b></span>
+          <button id="hud-mic" class="mic" data-status="off" type="button" title="Microphone status (tap to restart)">
+            <span class="mic-dot"></span><span id="hud-mic-label">mic off</span>
+          </button>
+          <button id="btn-pause" class="btn-icon" type="button" aria-label="Pause">
+            <span class="pause-icon"></span>
+          </button>
+        </header>
+        <div class="stage">
+          <canvas id="game-canvas" aria-label="Game area. Aliens with words descend toward your ship."></canvas>
+          <div id="hud-toast" class="toast" role="status" aria-live="polite"></div>
+        </div>
+        <footer class="hud-bottom">
+          <p id="hud-heard" class="heard" aria-live="polite">heard: …</p>
+          <form id="type-form" class="type-form" hidden autocomplete="off">
+            <input
+              id="type-input"
+              type="text"
+              inputmode="text"
+              enterkeyhint="send"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              placeholder="type a word + Enter"
+              aria-label="Type a word"
+            />
+            <button type="submit" class="btn-primary">Fire</button>
+          </form>
+        </footer>
+      </section>
+
+      <!-- PAUSE (overlay on top of the game) -->
+      <section id="screen-pause" class="screen overlay" hidden aria-labelledby="pause-title" role="dialog" aria-modal="true">
+        <div class="panel narrow">
+          <h2 id="pause-title">Paused</h2>
+          <div id="pause-error" class="notice bad" role="alert" hidden>
+            <p id="pause-error-text"></p>
+            <button id="btn-pause-typing" class="btn-primary" type="button">Switch to typing mode</button>
+          </div>
+          <div class="stack">
+            <button id="btn-resume" class="btn-primary" type="button">Resume</button>
+            <button id="btn-restart" type="button">Restart</button>
+            <button id="btn-quit" class="btn-ghost" type="button">Quit</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- GAME OVER -->
+      <section id="screen-over" class="screen" hidden aria-labelledby="over-title">
+        <div class="panel">
+          <h2 id="over-title" class="title small" tabindex="-1" data-autofocus>Game over</h2>
+          <p id="over-new-high" class="new-high" hidden>New high score!</p>
+          <dl class="results">
+            <div><dt>Score</dt><dd id="over-score">0</dd></div>
+            <div><dt>High score</dt><dd id="over-high">0</dd></div>
+            <div><dt>Accuracy</dt><dd id="over-accuracy">0%</dd></div>
+            <div><dt>Aliens hit</dt><dd id="over-kills">0</dd></div>
+            <div><dt>Wave</dt><dd id="over-wave">1</dd></div>
+            <div><dt>Best combo</dt><dd id="over-streak">0</dd></div>
+          </dl>
+          <div class="actions">
+            <button id="btn-again" class="btn-primary" type="button">Play again</button>
+            <button id="btn-menu" class="btn-ghost" type="button">Menu</button>
+          </div>
+          <h3>Missed words</h3>
+          <p id="over-missed-empty" class="hint">No missed words. Well done!</p>
+          <ul id="over-missed" class="missed"></ul>
+        </div>
+      </section>
+    </div>
+
+    <!-- Night-vision post effects (pure CSS, pointer-events: none) -->
+    <div class="fx fx-noise" aria-hidden="true"></div>
+    <div class="fx fx-scanlines" aria-hidden="true"></div>
+    <div class="fx fx-vignette" aria-hidden="true"></div>
+
+    <noscript><p style="color:#6dff6a;padding:16px">Echo Hunter needs JavaScript.</p></noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
