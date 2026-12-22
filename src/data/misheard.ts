@@ -10,7 +10,7 @@ const TABLE: Record<string, string> = {
   smart: 'smart mart smark', angry: 'hungry angri', rich: 'reach ridge richie which', easy: 'izzy ez ishe', hard: 'heart hut had herd',
   old: 'hold gold owed world all', new: 'nu now you knee', right: 'light ride rights bright white', buy: 'pie bhai bai by',
   sea: 'c she si say', hear: 'hair hare year her', road: 'rod load wrote rude roads', pain: 'pen pin paine spain', great: 'grade greet gret',
-  weak: 'wick week vic vik we', pair: 'per par pay fair', whole: 'hall hold wall haul hol hull hell call hole', plain: 'plan played play',
+  weak: 'wick week weekly vic vik vicky vk we wee weed wheat wake wig wiki quick beak leak peak meek with which', pair: 'per par pay fair', whole: 'hall hold wall haul hol hull hell call hole', plain: 'plan played play',
   sore: 'saw so sir shore', bare: 'beer bed bar bay', dear: 'there dare deal theyear', quiet: 'quite quit kwai', loud: 'cloud laud lord love',
   shut: 'shirt shot shed chat', jump: 'jam jumped dump champ', run: 'ran rum ron one', shout: 'shot chowt shoutout', fix: 'fax fixed six fics',
   pick: 'peak pic peek', gift: 'gifts give gif lift', home: 'hum whom om foam', kind: 'can kinda kite find khan', dirty: 'thirty dirt thet',

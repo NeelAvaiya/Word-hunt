@@ -38,6 +38,26 @@ describe('sound matching', () => {
   ])('accepts the common mishearing "%s" for %s at once', (h, w) =>
     expect(findSoundMatch([h], on(w), 'pronounce', new Set(), SOUND_MATCH_INTERIM)?.id).toBe(1));
 
+  it.each(['weak weak', 'weekweek', 'wick wick', 'wickwick', 'wheat', 'wiki', 'we we', 'vk', 'beak beak', 'work work'])(
+    'hears "%s" as weak',
+    (h) => {
+      const t = on('weak');
+      expect(findMatches([h], t, 'pronounce').length > 0 || findSoundMatch([h], t, 'pronounce') !== null).toBe(true);
+    },
+  );
+
+  it('hears every word when it is said twice, together or apart', () => {
+    for (const { word } of WORDS) {
+      for (const h of [`${word} ${word}`, word + word]) {
+        expect(findMatches([h], on(word), 'pronounce'), h).toHaveLength(1);
+      }
+    }
+  });
+
+  it('still rejects an unrelated word said twice', () => {
+    for (const h of ['banana banana', 'hello hello', 'smart smart']) expect(heard(h, 'weak', 'start', 'big')).toBeNull();
+  });
+
   it('ignores filler words inside a phrase', () => {
     expect(heard('hello and goodbye', 'end')).toBeNull();
   });

@@ -21,7 +21,13 @@ export function normalizeText(text: string): string {
 /** Split text into normalised words. */
 export function tokenize(text: string): string[] {
   const n = normalizeText(text);
-  return n ? n.split(' ') : [];
+  return n ? n.split(' ').flatMap(splitRepeat) : [];
+}
+
+/** A word said twice is sometimes written as one: "weekweek" -> "week", "week". */
+function splitRepeat(token: string): string[] {
+  const half = token.length / 2;
+  return half >= 2 && token.slice(0, half) === token.slice(half) ? [token.slice(0, half), token.slice(half)] : [token];
 }
 
 /** Normalise a dictionary answer to a single comparable token ("on her" -> "onher"). */
@@ -156,6 +162,8 @@ export function findSoundMatch(
     const words = tokenize(alt);
     // Filler words are noise inside a phrase, but said alone they are an attempt ("and" for "end").
     const alone = new Set(words).size === 1;
+    // Saying the same thing twice in a row is a deliberate attempt, so meet the player halfway.
+    const enough = alone && words.length > 1 ? Math.min(minScore, SOUND_MATCH_RETRY) : minScore;
     for (const tok of candidateTokens(words.slice(-3))) {
       if (consumed.has(tok) || (!alone && (tok.length < 2 || IGNORED.has(tok)))) continue;
       targets.forEach((target, i) => {
@@ -170,7 +178,7 @@ export function findSoundMatch(
           const plural = tok.length > 3 && tok.endsWith('s') ? soundSimilarity(tok.slice(0, -1), answer) - 0.03 : 0;
           const score = Math.max(soundSimilarity(tok, answer), plural) - rank * 0.005;
           const short = Math.min(soundCode(tok).length, soundCode(answer).length) <= 2;
-          const need = short || known().has(tok) ? Math.max(minScore, SOUND_MATCH_SURE) : minScore;
+          const need = short || known().has(tok) ? Math.max(enough, SOUND_MATCH_SURE) : enough;
           if (score >= need && score > scored[i].score) scored[i] = { id: target.id, token: tok, score };
         }
       });
