@@ -2,7 +2,7 @@
 // Rules (lives, score, waves) live in rules.ts; matching lives in speech/matcher.ts.
 import type { WordEntry } from '../data/words';
 import { twinForms } from '../data/twins';
-import { acceptedAnswers, findMatches, findSoundMatch, guessesBeforeTwin, sentenceWordHeard, type GameMode, type Match } from '../speech/matcher';
+import { TWIN_MATCH, TWIN_MATCH_RETRY, acceptedAnswers, closerToTarget, findMatches, findSoundMatch, guessesBeforeTwin, sentenceWordHeard, type GameMode, type Match } from '../speech/matcher';
 import { Backdrop } from './backdrop';
 import {
   ALIEN_VARIANTS,
@@ -67,6 +67,11 @@ export interface GameConfig {
 /** Anything that deals out words: a shuffled deck or the twin dealer. */
 export interface WordSource {
   draw(onScreen?: ReadonlySet<string>): WordEntry;
+}
+
+/** `clear` is false when the word was only close to the wanted one. */
+export interface TwinHit extends Match {
+  clear: boolean;
 }
 
 export interface BossView {
@@ -295,18 +300,35 @@ export class Game {
 
   /**
    * Sound Twins: the recogniser lists its guesses best first, so the word counts only
-   * if it comes before its twin. `lenient` accepts it anywhere in the list.
+   * if it comes before its twin. `tries` is how often this alien was already missed;
+   * later tries are judged more gently. `settled` is false while text is still changing.
    */
-  submitTwin(alternatives: readonly string[], consumed: Set<string>, lenient: boolean): Match[] {
-    const hits: Match[] = [];
-    // Hitting one twin marks the other, so "week wick" in one breath can hit both.
+  submitTwin(alternatives: readonly string[], consumed: Set<string>, tries: number, settled: boolean): TwinHit[] {
+    const hits: TwinHit[] = [];
+    // Hitting one twin marks the other, so "sheep ship" in one breath can hit both.
     for (let target = this.target; target?.entry.twin && this.isAcceptingInput; target = this.target) {
-      const usable = lenient ? alternatives : guessesBeforeTwin(alternatives, twinForms(target.entry.word), twinForms(target.entry.twin.word), consumed);
-      const hit = this.submit(usable, consumed);
+      const right = twinForms(target.entry.word);
+      const wrong = twinForms(target.entry.twin.word);
+      const usable = tries > 0 ? alternatives : guessesBeforeTwin(alternatives, right, wrong, consumed);
+      let clear = true;
+      let hit = this.submit(usable, consumed);
+      if (hit.length === 0 && settled && hits.length === 0) {
+        const token = closerToTarget(usable, right, wrong, consumed, tries > 0 ? TWIN_MATCH_RETRY : TWIN_MATCH);
+        clear = false;
+        if (token) hit = this.fireAll([{ id: target.id, token }], consumed);
+      }
       if (hit.length === 0) break;
-      hits.push(...hit);
+      hits.push(...hit.map((m) => ({ ...m, clear })));
     }
     return hits;
+  }
+
+  /** Hit the marked twin after several honest tries, so a deaf recogniser never costs a life. */
+  passTwin(consumed: Set<string>): boolean {
+    const target = this.target;
+    if (!target || !this.isAcceptingInput) return false;
+    this.fireAll([{ id: target.id, token: target.entry.word }], consumed);
+    return true;
   }
 
   /** Fire at every sentence word that was heard. Returns how many were new. */

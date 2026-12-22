@@ -3,7 +3,7 @@ import { SENTENCES } from './data/sentences';
 import { TWIN_PAIRS, twinForms } from './data/twins';
 import { WORDS } from './data/words';
 import { addPractice, DAILY_GOAL_SECONDS, emptyProgress, lastDays, markClear, markWeak, streak } from './progress';
-import { guessesBeforeTwin, sentenceWordHeard } from './speech/matcher';
+import { closerToTarget, guessesBeforeTwin, sentenceWordHeard } from './speech/matcher';
 import { coach } from './speech/coach';
 import { analyseTalk, joinPieces } from './speech/talk';
 
@@ -33,6 +33,23 @@ describe('hearing twins and sentences', () => {
     expect(guessesBeforeTwin(['week wick'], week, wick)).toEqual(['week wick']);
     expect(guessesBeforeTwin(['week wick'], wick, week, new Set(week))).toEqual(['week wick']);
     expect(guessesBeforeTwin(['week wick'], wick, week)).toEqual([]);
+  });
+
+  it.each([
+    ['shave', 'save', 'shape'], ['shave', 'save', 'shaved'], ['shave', 'save', 'shaving'], ['shave', 'save', 'chef'],
+    ['veil', 'whale', 'bail'], ['veil', 'whale', 'fail'], ['veil', 'whale', 'veils'], ['veil', 'whale', 'vile'],
+    ['whale', 'veil', 'well'], ['whale', 'veil', 'while'], ['wick', 'week', 'wicked'], ['vet', 'wet', 'bet'],
+    ['vest', 'west', 'best'], ['thin', 'tin', 'think'], ['prize', 'price', 'prizes'],
+  ])('%s (not %s) accepts "%s"', (want, twin, h) => {
+    expect(closerToTarget([h], twinForms(want), twinForms(twin))).toBe(h);
+    expect(closerToTarget([h], twinForms(twin), twinForms(want))).toBeNull();
+  });
+
+  it('never accepts the twin itself or an unrelated word', () => {
+    for (const [a, b] of TWIN_PAIRS) {
+      for (const f of twinForms(b.word)) expect(closerToTarget([f], twinForms(a.word), twinForms(b.word)), `${a.word}<-${f}`).toBeNull();
+      for (const h of ['banana', 'umbrella', 'computer']) expect(closerToTarget([h], twinForms(a.word), twinForms(b.word))).toBeNull();
+    }
   });
 
   it('hears sentence words even when slightly misheard', () => {

@@ -5,7 +5,7 @@ English words fly toward your ship; say a word out loud to destroy its alien.
 
 - **Pronounce mode**: say the word shown on the alien (homophones such as "write" for "right" count).
 - **Synonym mode**: say a word with the same meaning ("big" → "large"). The shown word does not count.
-- **Sound twins**: pairs that differ by one sound (week / wick). Only the exact sound counts.
+- **Sound twins**: pairs that differ by one sound (sheep / ship). You must sound closer to the marked word than to its twin.
 - **Coach**: after a miss it says what it heard and how to make the right sound.
 - **Weak words**: missed words come back until each is said clearly 3 times.
 - **Sentence boss**: read a whole sentence aloud at the end of every wave.

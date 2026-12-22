@@ -101,6 +101,39 @@ export function guessesBeforeTwin(
   return cut < 0 ? alternatives : alternatives.slice(0, cut);
 }
 
+/** How alike a word must sound to count for a twin, on the first and on later tries. */
+export const TWIN_MATCH = 0.64;
+export const TWIN_MATCH_RETRY = 0.5;
+const TWIN_MARGIN = 0.04;
+
+/**
+ * Sound Twins fallback. Recognisers seldom write rare words ("shave" comes back as
+ * "shape"), so a word that is neither twin counts for the one it sounds closer to.
+ * Returns the heard token when that is the wanted word.
+ */
+export function closerToTarget(
+  alternatives: readonly string[],
+  right: readonly string[],
+  wrong: readonly string[],
+  consumed: ReadonlySet<string> = new Set(),
+  minScore = TWIN_MATCH,
+): string | null {
+  // "shaved", "shaving" and "veils" are still attempts at "shave" and "veil".
+  const stems = (t: string) => [t, t.replace(/s$/, ''), t.replace(/d$/, ''), t.replace(/ing$/, 'e'), t.replace(/ing$/, '')];
+  const best = (t: string, forms: readonly string[]) =>
+    Math.max(...stems(t).flatMap((s, i) => forms.map((f) => soundSimilarity(s, f) - (i ? 0.03 : 0))));
+  for (const alt of alternatives) {
+    const words = tokenize(alt);
+    const alone = new Set(words).size === 1;
+    for (const t of candidateTokens(words.slice(-3))) {
+      if (consumed.has(t) || wrong.includes(t) || (!alone && IGNORED.has(t))) continue;
+      const score = best(t, right);
+      if (score >= minScore && score >= best(t, wrong) + TWIN_MARGIN) return t;
+    }
+  }
+  return null;
+}
+
 export interface MatchTarget {
   id: number;
   entry: WordEntry;

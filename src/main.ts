@@ -188,7 +188,7 @@ function goStart(): void {
 const MODE_HINTS = {
   pronounce: 'Say the word shown on each alien.',
   synonym: 'Say a word that means the same (e.g. "big" → "large"). The shown word does not count.',
-  twins: 'Two words, one different sound (week / wick). Say the marked one. Only the exact sound counts.',
+  twins: 'Two words, one different sound (sheep / ship). Say the marked one. Sounding like the other one is a miss.',
   weak: 'Words you missed before. Say each one clearly 3 times to clear it.',
 };
 
@@ -248,13 +248,13 @@ interface Heard {
 }
 const heardByKey = new Map<string, Heard>();
 let lastKillAt = -Infinity;
-let nearly = { id: -1, at: -Infinity };
+let nearly = { id: -1, at: -Infinity, tries: 0 };
 
 function resetResultTracking(): void {
   for (const h of heardByKey.values()) clearTimeout(h.timer);
   heardByKey.clear();
   lastKillAt = -Infinity;
-  nearly = { id: -1, at: -Infinity };
+  nearly = { id: -1, at: -Infinity, tries: 0 };
 }
 
 function beginGame(mode: InputMode): void {
@@ -329,10 +329,10 @@ function handleGameResult(r: RecognizerResult): void {
     if (id !== null && id === nearly.id && now - nearly.at < RETRY_MS) {
       // Same alien, second honest try: the recogniser is the problem, not the player.
       tryMatch(heard, r.alternatives, SOUND_MATCH_RETRY);
-      nearly = { id: -1, at: -Infinity };
+      nearly = { id: -1, at: -Infinity, tries: 0 };
       if (heard.kills > 0) return;
     }
-    if (id !== null) nearly = { id, at: now };
+    if (id !== null) nearly = { id, at: now, tries: 1 };
     game.registerWrong();
     sfx.wrong();
     const aim = id !== null ? game.entryOf(id) : game.target?.entry;
@@ -342,17 +342,24 @@ function handleGameResult(r: RecognizerResult): void {
   }
 }
 
+/** After this many misses on one twin, the player moves on. */
+const TWIN_TRIES = 3;
+
+const triesOn = (id: number | undefined) => (id === nearly.id ? nearly.tries : 0);
+
 /** The marked twin was not hit: explain the sound, and be kinder on the next try. */
 function twinMissed(heard: Heard, alternatives: string[]): void {
   const target = game.target;
   if (!target) return;
-  if (nearly.id === target.id && game.submitTwin(alternatives, heard.consumed, true).length > 0) {
+  const tries = triesOn(target.id) + 1;
+  nearly = { id: target.id, at: performance.now(), tries };
+  markWeak(progress, target.entry.word);
+  if (tries >= TWIN_TRIES && game.passTwin(heard.consumed)) {
     creditKill(target.entry, false);
     lastKillAt = performance.now();
+    hud.toast(`Good effort! “${target.entry.word}” is saved to your weak words`, 'good', 3000);
     return;
   }
-  nearly = { id: target.id, at: performance.now() };
-  markWeak(progress, target.entry.word);
   game.registerWrong();
   sfx.wrong();
   hud.coach(coach(alternatives[0], target.entry), false);
@@ -367,12 +374,20 @@ function creditKill(entry: WordEntry | undefined, clear: boolean): void {
 
 function tryMatch(heard: Heard, alternatives: string[], minScore: number): void {
   if (!game.isAcceptingInput || game.isBossTime) return;
-  const exact =
-    settings.mode === 'twins'
-      ? game.submitTwin(alternatives, heard.consumed, false)
-      : game.submit(alternatives, heard.consumed);
-  for (const m of exact) creditKill(game.entryOf(m.id), true);
-  let hits = exact.length;
+  let hits = 0;
+  if (settings.mode === 'twins') {
+    // Text that is still changing must be exact; settled text may be a sound-alike.
+    const settled = minScore <= SOUND_MATCH_FINAL && heard.kills < tokenize(alternatives[0]).length;
+    for (const m of game.submitTwin(alternatives, heard.consumed, triesOn(game.target?.id), settled)) {
+      hits += 1;
+      creditKill(game.entryOf(m.id), m.clear);
+    }
+  } else {
+    for (const m of game.submit(alternatives, heard.consumed)) {
+      hits += 1;
+      creditKill(game.entryOf(m.id), true);
+    }
+  }
   // One spoken word may only cause one sound-alike kill, however often its text is revised.
   if (hits === 0 && !isStrict() && heard.kills < tokenize(alternatives[0]).length) {
     for (const m of game.submitSoundAlike(alternatives, heard.consumed, minScore)) {

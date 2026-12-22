@@ -12,7 +12,7 @@ const RESPELL: Record<string, string> = {
   jewellery: 'joolree', knowledge: 'nolej', muscle: 'mussel', queue: 'kyoo', cue: 'kyoo',
   receipt: 'reseet', rhythm: 'rithum', schedule: 'skejool', sew: 'so', subtle: 'suttle',
   suite: 'sweet', sword: 'sord', vehicle: 'veeikl', whole: 'hole', who: 'hoo', women: 'wimin',
-  thorough: 'thuroh', tough: 'tuf', rough: 'ruf', laugh: 'laf', weird: 'weerd',
+  thorough: 'thuroh', tough: 'tuf', rough: 'ruf', veil: 'vale', laugh: 'laf', weird: 'weerd',
 };
 
 const RULES: [RegExp, string][] = [
@@ -79,7 +79,7 @@ const close = (cost: number, ...groups: string[]) => {
 };
 // Neighbouring vowels: accents shift these most ("whole" / "hall", "end" / "and").
 close(0.4, 'AE', 'EI', 'AO', 'OU');
-close(0.5, 'fs', 'sT', 'fT', 'lr', 'hf');
+close(0.5, 'bv', 'fs', 'sT', 'fT', 'lr', 'hf');
 close(0.3, 'pb', 'td', 'kg', 'fv', 'sz', 'vw', 'mn', 'CJ', 'CS', 'sS', 'zJ', 'gJ', 'Td', 'tT');
 
 function swapCost(a: string, b: string): number {
