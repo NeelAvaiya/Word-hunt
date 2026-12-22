@@ -1,17 +1,18 @@
 // Game loop: spawning, movement, collisions and drawing.
 // Rules (lives, score, waves) live in rules.ts; matching lives in speech/matcher.ts.
 import type { WordEntry } from '../data/words';
-import { acceptedAnswers, findMatches, type GameMode, type Match } from '../speech/matcher';
+import { acceptedAnswers, findMatches, findSoundMatch, type GameMode, type Match } from '../speech/matcher';
 import type { WordDeck } from './deck';
+import { Backdrop } from './backdrop';
 import {
   ALIEN_VARIANTS,
+  addParticle,
+  burst,
   clamp,
-  createStars,
   pickSpawnX,
-  spawnParticles,
   updateParticles,
-  updateStars,
   type Alien,
+  type Flash,
   type Laser,
   type Particle,
   type Popup,
@@ -20,8 +21,10 @@ import {
 import {
   COLORS,
   FONT_STACK,
+  SPECIES,
   drawAlien,
   drawBanner,
+  drawFlashes,
   drawLabel,
   drawLaser,
   drawParticles,
@@ -29,7 +32,6 @@ import {
   drawReticle,
   drawRings,
   drawShip,
-  drawStars,
   labelMetrics,
 } from './render';
 import {
@@ -60,7 +62,9 @@ export interface GameEvents {
 /** Time scale while a word is being played aloud. */
 const SLOW_MOTION = 0.3;
 const BANNER_SECONDS = 1.8;
-const GAME_OVER_DELAY = 1.4;
+const GAME_OVER_DELAY = 1.8;
+/** Brief freeze on impact; makes hits feel solid. */
+const HIT_STOP = 0.05;
 
 interface Layout {
   w: number;
@@ -87,7 +91,8 @@ export class Game {
   private particles: Particle[] = [];
   private rings: Ring[] = [];
   private popups: Popup[] = [];
-  private stars = createStars(110);
+  private flashes: Flash[] = [];
+  private readonly backdrop = new Backdrop();
 
   private nextId = 1;
   private spawnTimer = 0;
@@ -95,6 +100,11 @@ export class Game {
   private bannerText = '';
   private flash = 0;
   private shake = 0;
+  private hitStop = 0;
+  private charge = 0;
+  private recoil = 0;
+  private shield = 0;
+  private voiceActive = false;
   private shipAngle = 0;
   private aimAngle = 0;
   private aimHold = 0;
@@ -125,6 +135,8 @@ export class Game {
     if ('ResizeObserver' in window) new ResizeObserver(() => this.resize()).observe(parent);
     window.addEventListener('resize', () => this.resize());
     this.resize();
+    // Word widths measured with the fallback font are wrong once the real one arrives.
+    void document.fonts?.load(`700 20px ${FONT_STACK}`).then(() => this.textWidths.clear());
   }
 
   get isRunning(): boolean {
@@ -154,6 +166,10 @@ export class Game {
     this.particles = [];
     this.rings = [];
     this.popups = [];
+    this.flashes = [];
+    this.hitStop = this.charge = this.recoil = this.shield = 0;
+    this.voiceActive = false;
+    if (!cfg.reducedMotion) this.backdrop.warp();
     this.spawnTimer = 0.4;
     this.flash = 0;
     this.shake = 0;
@@ -191,14 +207,32 @@ export class Game {
     this.slow = on;
   }
 
-  /** Check a transcript (or typed text) against the aliens and fire at every match. */
-  submit(alternatives: readonly string[], consumed: Set<string> = new Set()): Match[] {
-    if (!this.isAcceptingInput) return [];
-    const targets = this.aliens
+  /** The player's voice is being picked up: charge the ship's emitter. */
+  setVoiceActive(on: boolean): void {
+    this.voiceActive = on;
+  }
+
+  private targets(): { id: number; entry: WordEntry }[] {
+    return this.aliens
       .filter((a) => a.state === 'alive')
       .sort((a, b) => b.yN - a.yN)
       .map((a) => ({ id: a.id, entry: a.entry }));
-    const matches = findMatches(alternatives, targets, this.cfg.mode, consumed);
+  }
+
+  /** Like submit(), but for words that only sound like an answer. Fires at most once. */
+  submitSoundAlike(alternatives: readonly string[], consumed: Set<string>, minScore: number): Match[] {
+    if (!this.isAcceptingInput) return [];
+    const m = findSoundMatch(alternatives, this.targets(), this.cfg.mode, consumed, minScore);
+    return m ? this.fireAll([m], consumed) : [];
+  }
+
+  /** Check a transcript (or typed text) against the aliens and fire at every match. */
+  submit(alternatives: readonly string[], consumed: Set<string> = new Set()): Match[] {
+    if (!this.isAcceptingInput) return [];
+    return this.fireAll(findMatches(alternatives, this.targets(), this.cfg.mode, consumed), consumed);
+  }
+
+  private fireAll(matches: Match[], consumed: Set<string>): Match[] {
     for (const m of matches) {
       const alien = this.aliens.find((a) => a.id === m.id);
       if (!alien) continue;
@@ -265,13 +299,18 @@ export class Game {
     if (this.running && !this.paused) this.raf = requestAnimationFrame(this.loop);
   };
 
-  private update(dt: number): void {
+  private update(realDt: number): void {
+    let dt = realDt;
+    if (this.hitStop > 0) {
+      this.hitStop -= realDt;
+      dt = realDt * 0.08;
+    }
     const gdt = dt * (this.slow ? SLOW_MOTION : 1);
     const s = this.state;
     const settings = waveSettings(s.wave, this.cfg.difficulty);
     this.time += gdt;
 
-    updateStars(this.stars, gdt, 0.025 + s.wave * 0.004);
+    this.backdrop.update(this.cfg.reducedMotion ? gdt * 0.3 : gdt, 0.03 + s.wave * 0.006);
 
     if (!s.gameOver) {
       this.bannerT = Math.max(0, this.bannerT - dt);
@@ -313,8 +352,16 @@ export class Game {
       if (this.popups[i].t > 1.1) this.popups.splice(i, 1);
     }
 
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      this.flashes[i].t += dt;
+      if (this.flashes[i].t >= this.flashes[i].duration) this.flashes.splice(i, 1);
+    }
+
     this.flash = Math.max(0, this.flash - dt * 2.2);
     this.shake = Math.max(0, this.shake - dt * 2.5);
+    this.recoil = Math.max(0, this.recoil - dt * 6);
+    this.shield = Math.max(0, this.shield - dt * 1.4);
+    this.charge += ((this.voiceActive ? 1 : 0) - this.charge) * Math.min(1, dt * 9);
     this.aimHold -= dt;
     if (this.aimHold <= 0) this.aimAngle *= Math.pow(0.02, dt);
     this.shipAngle += (this.aimAngle - this.shipAngle) * Math.min(1, dt * 18);
@@ -353,19 +400,23 @@ export class Game {
     const kill = registerKill(this.state, a.entry);
     const L = this.layout;
     const noseY = L.shipY - L.shipSize * 0.6;
-    this.lasers.push({ alienId: a.id, fromX: L.shipX, fromY: noseY, toX: a.px, toY: a.py, t: 0, duration: 0.2 });
+    this.lasers.push({ alienId: a.id, fromX: L.shipX, fromY: noseY, toX: a.px, toY: a.py, t: 0, duration: 0.24, color: kill.multiplier >= 3 ? COLORS.hot : COLORS.accent });
+    this.flashes.push({ x: L.shipX, y: noseY, t: 0, duration: 0.16, radius: L.shipSize * 0.8, color: COLORS.accent });
+    this.recoil = 1;
     this.aimAngle = clamp(Math.atan2(a.px - L.shipX, noseY - a.py), -1.1, 1.1);
     this.aimHold = 0.35;
-    this.sfx.laser();
+    this.sfx.laser(kill.multiplier);
     this.popups.push({
       text: kill.multiplier > 1 ? `+${kill.points} x${kill.multiplier}` : `+${kill.points}`,
       x: a.px,
       y: a.py - L.r - 6,
       t: 0,
+      big: kill.multiplier > 1,
     });
     if (kill.waveUp) {
       this.showBanner(`WAVE ${kill.wave}`);
       this.sfx.wave();
+      if (!this.cfg.reducedMotion) this.backdrop.warp();
       this.events.onWave(kill.wave);
     }
     this.emitStats();
@@ -376,8 +427,42 @@ export class Game {
     if (idx < 0) return;
     const a = this.aliens[idx];
     this.aliens.splice(idx, 1);
-    spawnParticles(this.particles, a.px, a.py, 26, 260);
-    this.rings.push({ x: a.px, y: a.py, t: 0, duration: 0.45, radius: this.layout.r * 2.4 });
+    const { r, fontPx } = this.layout;
+    const sp = SPECIES[a.variant % SPECIES.length];
+    const { px: x, py: y } = a;
+    const pick = (...c: string[]) => c[Math.floor(Math.random() * c.length)];
+    burst(this.particles, 10, r * 3, () => ({
+      x, y, color: sp.glow, kind: 'smoke', size: r * (0.5 + Math.random() * 0.6), life: 0.5 + Math.random() * 0.5,
+    }));
+    burst(this.particles, 34, r * 16, () => ({
+      x, y, color: pick(sp.glow, sp.light, '#ffffff'), size: 1 + Math.random() * 2,
+    }));
+    burst(this.particles, 11, r * 8, () => ({
+      x, y, color: pick(sp.body, sp.light, sp.dark), kind: 'shard', size: r * (0.12 + Math.random() * 0.18), life: 0.7 + Math.random() * 0.5,
+    }));
+    // The word itself breaks into letters.
+    const word = a.entry.word;
+    const width = this.textWidth(word);
+    [...word].forEach((char, i) => {
+      const k = word.length > 1 ? i / (word.length - 1) - 0.5 : 0;
+      addParticle(this.particles, {
+        x: x + k * width,
+        y: y + r + 4 + fontPx * 0.8,
+        vx: k * 320 + (Math.random() - 0.5) * 90,
+        vy: -110 - Math.random() * 130,
+        spin: (Math.random() - 0.5) * 9,
+        life: 0.95 + Math.random() * 0.3,
+        color: sp.light,
+        kind: 'letter',
+        char,
+      });
+    });
+    this.rings.push({ x, y, t: 0, duration: 0.5, radius: r * 3, color: sp.glow });
+    this.flashes.push({ x, y, t: 0, duration: 0.24, radius: r * 3.4, color: sp.glow });
+    if (!this.cfg.reducedMotion) {
+      this.hitStop = HIT_STOP;
+      this.shake = Math.max(this.shake, 0.3);
+    }
     this.sfx.explosion();
   }
 
@@ -387,8 +472,21 @@ export class Game {
     const L = this.layout;
     this.flash = 1;
     if (!this.cfg.reducedMotion) this.shake = 1;
-    spawnParticles(this.particles, L.shipX, L.shipY, 40, 320);
-    this.rings.push({ x: L.shipX, y: L.shipY, t: 0, duration: 0.6, radius: L.shipSize * 2 });
+    this.shield = 1;
+    const power = res.gameOver ? 2 : 1;
+    burst(this.particles, 40 * power, 340 * power, () => ({
+      x: L.shipX, y: L.shipY, color: Math.random() < 0.5 ? COLORS.hot : COLORS.danger, size: 1 + Math.random() * 2.5,
+    }));
+    burst(this.particles, 8 * power, 90 * power, () => ({
+      x: L.shipX, y: L.shipY, color: COLORS.danger, kind: 'smoke', size: L.shipSize * 0.6, life: 0.9,
+    }));
+    if (res.gameOver) {
+      burst(this.particles, 22, 300, () => ({
+        x: L.shipX, y: L.shipY, color: Math.random() < 0.5 ? '#93a9b8' : '#4d6476', kind: 'shard', size: 3 + Math.random() * 7, life: 1.2,
+      }));
+    }
+    this.rings.push({ x: L.shipX, y: L.shipY, t: 0, duration: 0.7, radius: L.shipSize * 2 * power, color: COLORS.danger });
+    this.flashes.push({ x: L.shipX, y: L.shipY, t: 0, duration: 0.35, radius: L.shipSize * 2.2 * power, color: COLORS.hot });
     this.sfx.hit();
     this.events.onLifeLost(a.entry, res.livesLeft);
     this.emitStats();
@@ -413,9 +511,9 @@ export class Game {
   private computeLayout(w: number, h: number): Layout {
     const minDim = Math.min(w, h);
     const fontPx = Math.round(clamp(Math.min(w, h * 1.3) * 0.042, 20, 30));
-    const r = clamp(minDim * 0.045, 13, 26);
-    const shipSize = clamp(minDim * 0.1, 30, 56);
-    const shipY = h - shipSize * 0.45 - 6;
+    const r = clamp(minDim * 0.07, 20, 42);
+    const shipSize = clamp(minDim * 0.17, 48, 104);
+    const shipY = h - shipSize * 0.62 - 6;
     const labelH = fontPx * 1.55;
     const shipTop = shipY - shipSize * 0.6;
     return {
@@ -447,26 +545,11 @@ export class Game {
     const L = this.layout;
     const still = this.cfg.reducedMotion;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, L.w, L.h);
-
     if (this.shake > 0) {
-      const m = 10 * this.shake;
+      const m = 14 * this.shake * this.shake;
       ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m);
     }
-
-    drawStars(ctx, this.stars, L.w, L.h);
-
-    // Faint horizon grid near the ship
-    ctx.strokeStyle = COLORS.dim;
-    ctx.globalAlpha = 0.35;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    const gy = L.shipY - L.shipSize * 0.6 - 4;
-    ctx.moveTo(0, gy);
-    ctx.lineTo(L.w, gy);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    this.backdrop.draw(ctx, L.w, L.h);
 
     ctx.font = `700 ${L.fontPx}px ${FONT_STACK}`;
     let danger: Alien | null = null;
@@ -476,9 +559,7 @@ export class Game {
 
     // Reticle goes under the aliens so it never covers a word (uses last frame's position).
     if (danger && danger.py > -L.r) {
-      drawReticle(ctx, danger.px, danger.py, L.r * 1.6, still ? 0 : this.time * 0.8, L.w, L.h, danger.yN > 0.5);
-    } else if (!this.state.gameOver) {
-      drawReticle(ctx, L.w / 2, L.h * 0.4, L.r * 1.4, still ? 0 : this.time * 0.4, L.w, L.h, false);
+      drawReticle(ctx, danger.px, danger.py, L.r * 1.55, still ? 0 : this.time * 0.9, danger.yN > 0.6);
     }
 
     for (const a of this.aliens) {
@@ -488,29 +569,46 @@ export class Game {
       const cy = L.startY + Math.min(1, a.yN) * (L.endY - L.startY);
       a.px = cx;
       a.py = cy;
-      drawAlien(ctx, a, cx, cy, L.r, still);
+      drawAlien(ctx, a, cx, cy, L.r, clamp((a.yN - 0.6) / 0.4, 0, 1), still);
       if (a.state === 'alive') {
-        const warn = a.yN > 0.72 ? (still ? 1 : 0.5 + 0.5 * Math.sin(this.time * 12)) : a === danger ? 0.6 : 0;
+        const warn = a.yN > 0.72 ? (still ? 1 : 0.5 + 0.5 * Math.sin(this.time * 12)) : 0;
         ctx.font = `700 ${L.fontPx}px ${FONT_STACK}`;
-        a.speakerBox = drawLabel(ctx, a.entry.word, cx, cy + L.r + 4, L.fontPx, m, warn);
+        a.speakerBox = drawLabel(ctx, a.entry.word, cx, cy + L.r + 4, L.fontPx, m, warn, a === danger);
       }
     }
 
     for (const l of this.lasers) drawLaser(ctx, l);
     drawRings(ctx, this.rings);
-    drawParticles(ctx, this.particles);
 
-    if (this.state.lives > 0 || this.endTimer > GAME_OVER_DELAY - 0.2) {
-      drawShip(ctx, L.shipX, L.shipY, L.shipSize, this.shipAngle, this.time, still);
+    if (this.state.lives > 0) {
+      drawShip(
+        ctx,
+        L.shipX,
+        L.shipY,
+        L.shipSize,
+        {
+          angle: this.shipAngle,
+          charge: this.charge,
+          recoil: this.recoil,
+          shield: this.shield,
+          multiplier: multiplierFor(this.state.streak),
+        },
+        this.time,
+        still,
+      );
     }
+    drawFlashes(ctx, this.flashes);
+    drawParticles(ctx, this.particles, L.fontPx);
 
     drawPopups(ctx, this.popups, L.fontPx);
-    if (this.bannerT > 0) drawBanner(ctx, this.bannerText, Math.min(1, this.bannerT * 1.5), L.w, L.h, L.fontPx);
+    if (this.bannerT > 0) {
+      drawBanner(ctx, this.bannerText, 1 - this.bannerT / BANNER_SECONDS, this.state.gameOver, L.w, L.h, L.fontPx, still);
+    }
 
     if (this.flash > 0) {
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      ctx.fillStyle = COLORS.main;
-      ctx.globalAlpha = this.flash * (still ? 0.25 : 0.45);
+      ctx.fillStyle = COLORS.danger;
+      ctx.globalAlpha = this.flash * (still ? 0.15 : 0.32);
       ctx.fillRect(0, 0, L.w, L.h);
       ctx.globalAlpha = 1;
     }

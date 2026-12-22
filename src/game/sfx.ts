@@ -2,6 +2,7 @@
 
 export class Sfx {
   enabled = true;
+  private volume = 0.35;
   private ctx: AudioContext | null = null;
   private noise: AudioBuffer | null = null;
   private master: GainNode | null = null;
@@ -15,7 +16,7 @@ export class Sfx {
       if (!Ctor) return;
       this.ctx = new Ctor();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.35;
+      this.master.gain.value = this.volume;
       this.master.connect(this.ctx.destination);
       const len = Math.floor(this.ctx.sampleRate * 0.6);
       this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -71,18 +72,29 @@ export class Sfx {
     src.stop(t + duration);
   }
 
-  laser(): void {
-    this.tone('square', 1400, 220, 0.16, 0.25);
+  /** Lower the volume in voice mode so the microphone hears the player, not the game. */
+  setQuiet(quiet: boolean): void {
+    this.volume = quiet ? 0.2 : 0.35;
+    if (this.master) this.master.gain.value = this.volume;
+  }
+
+  /** Pitch climbs with the combo multiplier. */
+  laser(multiplier = 1): void {
+    const k = 1 + (multiplier - 1) * 0.12;
+    this.tone('sawtooth', 1500 * k, 240, 0.16, 0.16);
+    this.tone('sine', 900 * k, 1800 * k, 0.1, 0.22);
   }
 
   explosion(): void {
-    this.burst(0.45, 0.8, 2400);
-    this.tone('sine', 160, 40, 0.35, 0.5);
+    this.burst(0.5, 0.8, 3200);
+    this.tone('sine', 190, 36, 0.4, 0.7);
+    [0, 0.05, 0.1].forEach((d, i) => this.tone('triangle', 1300 + i * 420, 900 + i * 300, 0.09, 0.08, d));
   }
 
   hit(): void {
-    this.burst(0.6, 1, 900);
-    this.tone('sawtooth', 220, 50, 0.5, 0.4);
+    this.burst(0.6, 1, 1100);
+    this.tone('sawtooth', 240, 45, 0.5, 0.4);
+    this.tone('sine', 90, 30, 0.6, 0.8);
   }
 
   wrong(): void {
@@ -90,11 +102,13 @@ export class Sfx {
   }
 
   wave(): void {
-    [440, 554, 659, 880].forEach((f, i) => this.tone('square', f, f, 0.12, 0.15, i * 0.09));
+    this.tone('sawtooth', 70, 620, 0.7, 0.1);
+    [440, 554, 659, 880].forEach((f, i) => this.tone('square', f, f, 0.14, 0.12, 0.1 + i * 0.09));
   }
 
   gameOver(): void {
-    [392, 330, 262, 196].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.3, 0.3, i * 0.22));
+    this.burst(0.6, 1, 700);
+    [392, 330, 262, 196].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.34, 0.3, 0.3 + i * 0.22));
   }
 
   confirm(): void {

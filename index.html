@@ -6,12 +6,13 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#03060e" />
     <meta name="description" content="Echo Hunter: destroy alien ships by saying English words out loud." />
     <title>Echo Hunter</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Cpath d='M16 4 L20 18 L28 26 L16 22 L4 26 L12 18 Z' fill='none' stroke='%236dff6a' stroke-width='2'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Cpath d='M16 4 L20 18 L28 26 L16 22 L4 26 L12 18 Z' fill='none' stroke='%235cf2c8' stroke-width='2'/%3E%3C/svg%3E" />
   </head>
   <body data-screen="start">
+    <canvas id="bg-canvas" aria-hidden="true"></canvas>
     <div id="app">
       <!-- START -->
       <section id="screen-start" class="screen active" aria-labelledby="title">
@@ -50,6 +51,24 @@
             <button id="btn-sound" class="btn-ghost" type="button" aria-pressed="true">Sound: on</button>
           </div>
 
+          <fieldset class="field" id="voice-settings">
+            <legend>Voice</legend>
+            <label class="select-row">
+              <span>Your accent</span>
+              <select id="accent">
+                <option value="en-IN">Indian English</option>
+                <option value="en-US">American English</option>
+                <option value="en-GB">British English</option>
+                <option value="en-AU">Australian English</option>
+              </select>
+            </label>
+            <div class="seg">
+              <label><input type="radio" name="match" value="forgiving" checked /><span>Forgiving</span></label>
+              <label><input type="radio" name="match" value="strict" /><span>Strict</span></label>
+            </div>
+            <p class="hint">Forgiving also accepts words that sound almost the same. Strict needs the exact word.</p>
+          </fieldset>
+
           <details class="howto">
             <summary>How to play</summary>
             <ul>
@@ -58,6 +77,7 @@
               <li>You do not need to aim. Any alien whose word you say gets hit.</li>
               <li>If an alien reaches your ship you lose a life. You have 3 lives.</li>
               <li>Kill aliens in a row without losing a life to raise your combo up to x5. Every 10 kills starts a faster wave.</li>
+              <li>Being missed? Set <b>Your accent</b> under Voice, and use <b>Forgiving</b>.</li>
               <li>Tap the speaker icon next to a word to hear how it is pronounced. The game slows down while it plays.</li>
               <li>The game uses your microphone through your browser's speech recognition. Your browser will ask for permission when you press Start. Chrome and Edge send the audio to an online speech service.</li>
               <li>No microphone? Use typing mode: type the word and press Enter.</li>
@@ -174,12 +194,9 @@
       </section>
     </div>
 
-    <!-- Night-vision post effects (pure CSS, pointer-events: none) -->
-    <div class="fx fx-noise" aria-hidden="true"></div>
-    <div class="fx fx-scanlines" aria-hidden="true"></div>
-    <div class="fx fx-vignette" aria-hidden="true"></div>
+    <div class="fx-vignette" aria-hidden="true"></div>
 
-    <noscript><p style="color:#6dff6a;padding:16px">Echo Hunter needs JavaScript.</p></noscript>
+    <noscript><p style="color:#5cf2c8;padding:16px">Echo Hunter needs JavaScript.</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

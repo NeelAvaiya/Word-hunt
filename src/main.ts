@@ -1,21 +1,29 @@
 // Bootstrapping, screen switching and wiring between speech, game and UI.
+import '@fontsource/chakra-petch/latin-500.css';
+import '@fontsource/chakra-petch/latin-700.css';
 import './style.css';
 import { wordsForLevel, type Level } from './data/words';
+import { startAttract } from './game/attract';
 import { WordDeck } from './game/deck';
 import { Game } from './game/game';
 import { accuracy } from './game/rules';
 import { Sfx } from './game/sfx';
-import { tokenize } from './speech/matcher';
+import { SOUND_MATCH_FINAL, SOUND_MATCH_INTERIM, tokenize } from './speech/matcher';
+import { soundSimilarity } from './speech/phonetic';
 import { Recognizer, type RecognizerResult } from './speech/recognizer';
 import { Speaker } from './speech/speaker';
-import { getHighScore, loadSettings, saveSettings, submitHighScore } from './storage';
+import { ACCENTS, getHighScore, loadSettings, saveSettings, submitHighScore } from './storage';
 import { $ } from './ui/dom';
 import { Hud } from './ui/hud';
 import { renderGameOver, setPauseVisible, showScreen, type ScreenName } from './ui/screens';
 
 type InputMode = 'voice' | 'typing';
 
-const READY_WORDS = new Set(['ready', 'reddy', 'redi', 'readie', 'already']);
+const isReady = (word: string) => word === 'already' || soundSimilarity(word, 'ready') >= 0.8;
+/** Text that has not changed for this long is treated as finished; browsers can take seconds. */
+const SETTLE_MS = 450;
+/** A word heard again just after its kill is a late repeat, not a wrong answer. */
+const LATE_REPEAT_MS = 3000;
 
 const voiceSupported = Recognizer.isSupported();
 const settings = loadSettings();
@@ -23,6 +31,7 @@ const sfx = new Sfx();
 sfx.enabled = settings.sound;
 const speaker = new Speaker();
 const recognizer = new Recognizer();
+recognizer.lang = settings.accent;
 const hud = new Hud();
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
@@ -50,7 +59,8 @@ const game = new Game(
     onStats: (s, mult) => hud.setStats(s.lives, s.score, mult, s.wave),
     onLifeLost: (entry, left) =>
       hud.toast(left > 0 ? `missed: ${entry.word}` : `missed: ${entry.word}. Out of lives!`, 'bad'),
-    onWave: (w) => hud.toast(`Wave ${w}: faster!`, 'good', 1600),
+    // The canvas banner announces the wave.
+    onWave: () => hud.clearToast(),
     onGameOver: () => finishGame(),
   },
   sfx,
@@ -65,8 +75,8 @@ function go(name: ScreenName): void {
 
 function goStart(): void {
   recognizer.stop();
-  speaker.cancel();
   game.stop();
+  speaker.cancel();
   hidePause();
   go('start');
   refreshStart();
@@ -83,6 +93,8 @@ function refreshStart(): void {
   const sound = $('#btn-sound');
   sound.textContent = `Sound: ${settings.sound ? 'on' : 'off'}`;
   sound.setAttribute('aria-pressed', String(settings.sound));
+  $<HTMLSelectElement>('#accent').value = settings.accent;
+  $<HTMLInputElement>(`input[name="match"][value="${settings.forgiving ? 'forgiving' : 'strict'}"]`).checked = true;
 }
 
 // ------------------------------------------------------------------ mic check
@@ -110,7 +122,7 @@ function hideMicError(): void {
 
 function handleMicCheckResult(r: RecognizerResult): void {
   $('#mic-heard').textContent = `heard: ${r.alternatives[0]}`;
-  if (r.alternatives.some((a) => tokenize(a).some((t) => READY_WORDS.has(t)))) {
+  if (r.alternatives.some((a) => tokenize(a).some(isReady))) {
     sfx.confirm();
     beginGame('voice');
   }
@@ -118,18 +130,24 @@ function handleMicCheckResult(r: RecognizerResult): void {
 
 // ------------------------------------------------------------------ game flow
 
-const consumedByKey = new Map<string, Set<string>>();
-const matchedKeys = new Set<string>();
-const mutedKeys = new Set<string>();
+/** What has been done so far with one growing recognition result. */
+interface Heard {
+  consumed: Set<string>;
+  kills: number;
+  timer?: ReturnType<typeof setTimeout>;
+}
+const heardByKey = new Map<string, Heard>();
+let lastKillAt = -Infinity;
 
 function resetResultTracking(): void {
-  consumedByKey.clear();
-  matchedKeys.clear();
-  mutedKeys.clear();
+  for (const h of heardByKey.values()) clearTimeout(h.timer);
+  heardByKey.clear();
+  lastKillAt = -Infinity;
 }
 
 function beginGame(mode: InputMode): void {
   inputMode = mode;
+  sfx.setQuiet(mode === 'voice');
   hidePause();
   go('game');
   resetResultTracking();
@@ -154,35 +172,43 @@ function beginGame(mode: InputMode): void {
 }
 
 function handleGameResult(r: RecognizerResult): void {
-  if (!game.isAcceptingInput) return;
-  // Ignore anything heard while the game is speaking a word (or just after).
-  if (speaker.isMuting()) {
-    mutedKeys.add(r.key);
-    return;
-  }
-  if (mutedKeys.has(r.key)) {
-    if (r.isFinal) mutedKeys.delete(r.key);
-    return;
-  }
+  // The mic is off while a word is played; this only catches results already on their way.
+  if (!game.isAcceptingInput || speaker.isMuting()) return;
 
   const text = r.alternatives[0].trim();
   hud.setHeard(text);
-  let consumed = consumedByKey.get(r.key);
-  if (!consumed) {
-    consumed = new Set();
-    consumedByKey.set(r.key, consumed);
+  let heard = heardByKey.get(r.key);
+  if (!heard) {
+    heard = { consumed: new Set(), kills: 0 };
+    heardByKey.set(r.key, heard);
   }
+  clearTimeout(heard.timer);
   // Interim results are checked too, so a kill lands as soon as the word is heard.
-  if (game.submit(r.alternatives, consumed).length > 0) matchedKeys.add(r.key);
+  tryMatch(heard, r.alternatives, r.isFinal ? SOUND_MATCH_FINAL : SOUND_MATCH_INTERIM);
 
-  if (r.isFinal) {
-    if (!matchedKeys.has(r.key) && tokenize(text).length > 0) {
-      game.registerWrong();
-      sfx.wrong();
-      hud.toast(`not recognised: heard '${text}'`, 'bad');
-    }
-    consumedByKey.delete(r.key);
-    matchedKeys.delete(r.key);
+  if (!r.isFinal) {
+    const h = heard;
+    h.timer = setTimeout(() => tryMatch(h, r.alternatives, SOUND_MATCH_FINAL), SETTLE_MS);
+    return;
+  }
+  heardByKey.delete(r.key);
+  if (heard.kills === 0 && tokenize(text).length > 0 && performance.now() - lastKillAt > LATE_REPEAT_MS) {
+    game.registerWrong();
+    sfx.wrong();
+    hud.toast(`no match: heard '${text}'`, 'bad');
+  }
+}
+
+function tryMatch(heard: Heard, alternatives: string[], minScore: number): void {
+  if (!game.isAcceptingInput) return;
+  let hits = game.submit(alternatives, heard.consumed).length;
+  // One spoken word may only cause one sound-alike kill, however often its text is revised.
+  if (hits === 0 && settings.forgiving && heard.kills < tokenize(alternatives[0]).length) {
+    hits = game.submitSoundAlike(alternatives, heard.consumed, minScore).length;
+  }
+  if (hits > 0) {
+    heard.kills += hits;
+    lastKillAt = performance.now();
   }
 }
 
@@ -219,6 +245,7 @@ function resumeGame(): void {
 
 function switchToTyping(): void {
   inputMode = 'typing';
+  sfx.setQuiet(false);
   recognizer.stop();
   typeForm.hidden = false;
   hidePause();
@@ -261,7 +288,7 @@ function updateMicIndicators(): void {
   micCheck.dataset.status = status;
   $('#mic-status-label').textContent = micLabel(status);
   if (inputMode === 'typing') hud.setMic('typing');
-  else if (speaker.isMuting() && status === 'listening') hud.setMic('muted');
+  else if (speaker.isMuting()) hud.setMic('muted');
   else hud.setMic(status);
 }
 
@@ -270,6 +297,11 @@ recognizer.onStatus = (status) => {
   if (screen === 'mic' && status === 'listening' && $('#mic-error').hidden) {
     $('#btn-mic-anyway').hidden = false;
   }
+};
+
+recognizer.onVoice = (speaking) => {
+  game.setVoiceActive(speaking && inputMode === 'voice');
+  document.body.classList.toggle('voice-active', speaking);
 };
 
 recognizer.onResult = (r) => {
@@ -295,8 +327,14 @@ recognizer.onError = (e) => {
 
 speaker.onChange = (speaking) => {
   game.setSlowMotion(speaking);
+  // Switch the mic off while the game talks, then start a clean session. Otherwise the
+  // player's own attempt lands in the same result as the game's voice and is lost.
+  if (screen === 'game' && inputMode === 'voice' && game.isAcceptingInput) {
+    if (speaking) recognizer.stop();
+    else recognizer.start();
+  }
   updateMicIndicators();
-  if (!speaking) setTimeout(updateMicIndicators, 800);
+  if (!speaking) setTimeout(updateMicIndicators, 200);
 };
 
 // ------------------------------------------------------------------ UI events
@@ -315,6 +353,20 @@ for (const input of document.querySelectorAll<HTMLInputElement>('input[name="dif
     settings.difficulty = v === 'medium' || v === 'hard' ? v : 'easy';
     saveSettings(settings);
     refreshStart();
+  });
+}
+
+$<HTMLSelectElement>('#accent').addEventListener('change', (e) => {
+  const v = (e.target as HTMLSelectElement).value;
+  settings.accent = ACCENTS.find((a) => a === v) ?? 'en-US';
+  recognizer.lang = settings.accent;
+  saveSettings(settings);
+});
+
+for (const input of document.querySelectorAll<HTMLInputElement>('input[name="match"]')) {
+  input.addEventListener('change', () => {
+    settings.forgiving = input.value === 'forgiving';
+    saveSettings(settings);
   });
 }
 
@@ -456,25 +508,7 @@ document.addEventListener(
 
 // ------------------------------------------------------------------ boot
 
-function makeNoiseTexture(): void {
-  const size = 128;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d');
-  if (!ctx) return;
-  const img = ctx.createImageData(size, size);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const v = Math.random() * 255;
-    img.data[i] = v * 0.5;
-    img.data[i + 1] = v;
-    img.data[i + 2] = v * 0.5;
-    img.data[i + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  $('.fx-noise').style.backgroundImage = `url(${c.toDataURL()})`;
-}
-
-makeNoiseTexture();
+startAttract($<HTMLCanvasElement>('#bg-canvas'), () => screen !== 'game', reducedMotion?.matches ?? false);
 if (!voiceSupported) {
   $('#unsupported').hidden = false;
   $('#btn-start').textContent = 'Start (typing mode)';

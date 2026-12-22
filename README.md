@@ -6,11 +6,13 @@ English words fly toward your ship; say a word out loud to destroy its alien.
 - **Pronounce mode**: say the word shown on the alien (homophones such as "write" for "right" count).
 - **Synonym mode**: say a word with the same meaning ("big" → "large"). The shown word does not count.
 - Easy / Medium / Hard word lists (50 words each), 3 lives, combo multiplier up to x5, a new wave every 10 kills.
+- **Forgiving listening**: words that sound almost the same as one on screen also count ("pig" for "big").
+  Switch to **Strict** for exact words only. Pick your accent: Indian, American, British or Australian.
 - Tap the speaker icon on an alien to hear the word; the game slows down while it plays.
 - **Typing mode** for browsers without speech recognition, or if you deny the microphone.
 
 Static site: Vite + TypeScript, Canvas 2D, Web Speech API, Web Audio API, `localStorage`.
-No backend, no image or sound files.
+No backend, no image or sound files. The font (Chakra Petch) is bundled.
 
 ## Run
 
@@ -65,13 +67,16 @@ src/
   main.ts               bootstrapping, screen switching, wiring
   data/words.ts         150 word entries (word, level, synonyms, homophones, meaning)
   speech/matcher.ts     pure normalising and matching functions
+  speech/phonetic.ts    sound codes and similarity for misheard words
   speech/recognizer.ts  SpeechRecognition wrapper (auto-restart, error mapping)
   speech/speaker.ts     speechSynthesis wrapper (mutes matching while speaking)
   game/rules.ts         pure rules: lives, score, combo, waves, difficulty curve
   game/deck.ts          no-repeat word deck
   game/game.ts          game loop (requestAnimationFrame + delta time)
   game/entities.ts      ship / alien / laser / particle data and helpers
-  game/render.ts        canvas drawing
+  game/render.ts        canvas drawing: ships, aliens, weapon, effects
+  game/backdrop.ts      nebula, planet, parallax stars, warp
+  game/attract.ts       live scene behind the menus
   game/sfx.ts           Web Audio sound effects
   ui/                   HUD, screens, DOM helpers
 ```

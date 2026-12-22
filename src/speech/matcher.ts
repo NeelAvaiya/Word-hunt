@@ -1,6 +1,7 @@
 // Pure functions for normalising speech/typed text and matching it against aliens.
 // No DOM access here, so everything is unit-testable.
-import type { WordEntry } from '../data/words';
+import { WORDS, type WordEntry } from '../data/words';
+import { soundCode, soundSimilarity } from './phonetic';
 
 export type GameMode = 'pronounce' | 'synonym';
 
@@ -114,4 +115,59 @@ export function findMatches(
     }
   }
   return matches;
+}
+
+/** How alike a word must sound. Interim text is still changing, so it needs a closer match. */
+export const SOUND_MATCH_FINAL = 0.78;
+export const SOUND_MATCH_INTERIM = 0.88;
+/** Needed when the sound is very short, or when another word in the game was clearly heard. */
+const SOUND_MATCH_SURE = 0.92;
+/** The best alien must beat the runner-up by this much; otherwise it is too close to call. */
+const SOUND_MARGIN = 0.05;
+
+const IGNORED = new Set('a an the i is it in on of to and he she we me my at am are was um uh oh'.split(' '));
+
+let knownWords: Set<string> | undefined;
+function known(): Set<string> {
+  knownWords ??= new Set(
+    WORDS.flatMap((w) => [w.word, ...w.homophones, ...w.synonyms]).map(normalizeAnswer),
+  );
+  return knownWords;
+}
+
+/**
+ * Fallback for when nothing matched exactly: find the one alien whose answer sounds
+ * most like what was heard. Only the few words on screen compete, so this recovers
+ * misheard words without accepting unrelated ones.
+ */
+export function findSoundMatch(
+  alternatives: readonly string[],
+  targets: readonly MatchTarget[],
+  mode: GameMode,
+  consumed: ReadonlySet<string> = new Set(),
+  minScore = SOUND_MATCH_FINAL,
+): Match | null {
+  const scored = targets.map((t) => ({ id: t.id, token: '', score: 0 }));
+  alternatives.forEach((alt, rank) => {
+    // Only the newest words: older ones in a long phrase have already had their chance.
+    for (const tok of candidateTokens(tokenize(alt).slice(-3))) {
+      if (tok.length < 2 || IGNORED.has(tok) || consumed.has(tok)) continue;
+      targets.forEach((target, i) => {
+        if (mode === 'synonym' && shownForms(target.entry).includes(tok)) return;
+        for (const answer of acceptedAnswers(target.entry, mode)) {
+          // A stray plural ("vegetables") is still the right word.
+          const plural = tok.length > 3 && tok.endsWith('s') ? soundSimilarity(tok.slice(0, -1), answer) - 0.03 : 0;
+          const score = Math.max(soundSimilarity(tok, answer), plural) - rank * 0.005;
+          const short = Math.min(soundCode(tok).length, soundCode(answer).length) <= 2;
+          const need = short || known().has(tok) ? Math.max(minScore, SOUND_MATCH_SURE) : minScore;
+          if (score >= need && score > scored[i].score) scored[i] = { id: target.id, token: tok, score };
+        }
+      });
+    }
+  });
+  scored.sort((a, b) => b.score - a.score);
+  const [best, second] = scored;
+  if (!best || best.score === 0) return null;
+  if (second && best.score - second.score < SOUND_MARGIN) return null;
+  return { id: best.id, token: best.token };
 }

@@ -28,6 +28,8 @@ interface SpeechRecognitionLike {
   start(): void;
   stop(): void;
   abort(): void;
+  onspeechstart: (() => void) | null;
+  onspeechend: (() => void) | null;
   onstart: (() => void) | null;
   onend: (() => void) | null;
   onresult: ((e: SpeechResultEventLike) => void) | null;
@@ -59,6 +61,12 @@ export interface RecognizerResult {
 }
 
 const MAX_NETWORK_RETRIES = 3;
+/** Every millisecond between sessions is speech the player loses, so restart at once. */
+const RESTART_MS = 20;
+/** Back off only when sessions keep ending immediately, to avoid a tight loop. */
+const SHORT_SESSION_MS = 400;
+/** Speech was detected but no text came back for this long: the session is stuck. */
+const STALL_MS = 6000;
 
 function getCtor(): SpeechRecognitionCtor | undefined {
   if (typeof window === 'undefined') return undefined;
@@ -77,6 +85,11 @@ export class Recognizer {
   onResult: (r: RecognizerResult) => void = () => {};
   onStatus: (s: MicStatus) => void = () => {};
   onError: (e: RecognizerError) => void = () => {};
+  /** The browser started or stopped detecting a voice. */
+  onVoice: (speaking: boolean) => void = () => {};
+
+  /** Accent to listen for, e.g. "en-IN". Applied when the next session starts. */
+  lang = 'en-US';
 
   private rec: SpeechRecognitionLike | null = null;
   /** The game wants recognition running. */
@@ -85,6 +98,9 @@ export class Recognizer {
   private active = false;
   private session = 0;
   private restartTimer: ReturnType<typeof setTimeout> | undefined;
+  private stallTimer: ReturnType<typeof setTimeout> | undefined;
+  private startedAt = 0;
+  private shortSessions = 0;
   private networkFailures = 0;
   private _status: MicStatus = 'off';
 
@@ -125,17 +141,27 @@ export class Recognizer {
 
   private create(Ctor: SpeechRecognitionCtor): SpeechRecognitionLike {
     const rec = new Ctor();
-    rec.lang = 'en-US';
     rec.continuous = true;
     rec.interimResults = true;
-    rec.maxAlternatives = 5;
+    rec.maxAlternatives = 10;
 
     rec.onstart = () => {
       this.active = true;
       this.setStatus('listening');
     };
 
+    rec.onspeechstart = () => {
+      this.onVoice(true);
+      clearTimeout(this.stallTimer);
+      this.stallTimer = setTimeout(() => {
+        // onend follows the abort and starts a fresh session.
+        if (this.active && this.wanted) rec.abort();
+      }, STALL_MS);
+    };
+    rec.onspeechend = () => this.onVoice(false);
+
     rec.onresult = (e) => {
+      clearTimeout(this.stallTimer);
       this.networkFailures = 0;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const result = e.results[i];
@@ -153,9 +179,17 @@ export class Recognizer {
 
     rec.onend = () => {
       this.active = false;
+      clearTimeout(this.stallTimer);
+      this.onVoice(false);
+      this.shortSessions = performance.now() - this.startedAt < SHORT_SESSION_MS ? this.shortSessions + 1 : 0;
       if (this.wanted) {
         // The browser ends recognition after silence; restart while the game wants it.
-        const delay = this.networkFailures > 0 ? 1000 * this.networkFailures : 250;
+        const delay =
+          this.networkFailures > 0
+            ? 1000 * this.networkFailures
+            : this.shortSessions > 2
+              ? Math.min(2000, 200 * this.shortSessions)
+              : RESTART_MS;
         clearTimeout(this.restartTimer);
         this.restartTimer = setTimeout(() => this.tryStart(), delay);
         if (this._status !== 'error') this.setStatus('starting');
@@ -169,7 +203,9 @@ export class Recognizer {
   private tryStart(): void {
     if (!this.rec || !this.wanted || this.active) return;
     try {
+      this.rec.lang = this.lang;
       this.rec.start();
+      this.startedAt = performance.now();
       this.session += 1;
       this.active = true;
       this.setStatus('starting');

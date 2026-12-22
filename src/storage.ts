@@ -7,12 +7,28 @@ export interface Settings {
   mode: GameMode;
   difficulty: Difficulty;
   sound: boolean;
+  /** Accent the recogniser listens for. */
+  accent: Accent;
+  /** Also accept words that only sound like the answer. */
+  forgiving: boolean;
+}
+
+export const ACCENTS = ['en-IN', 'en-US', 'en-GB', 'en-AU'] as const;
+export type Accent = (typeof ACCENTS)[number];
+
+/** First-run guess from the browser's languages and time zone. */
+export function guessAccent(languages: readonly string[], timeZone: string): Accent {
+  if (/^Asia\/(Kolkata|Calcutta)$/.test(timeZone)) return 'en-IN';
+  return ACCENTS.find((a) => languages.includes(a)) ?? 'en-US';
+}
+
+function defaultAccent(): Accent {
+  return guessAccent(navigator.languages ?? [], Intl.DateTimeFormat().resolvedOptions().timeZone ?? '');
 }
 
 const SETTINGS_KEY = 'echo-hunter:settings';
 const SCORES_KEY = 'echo-hunter:highscores';
 
-const DEFAULTS: Settings = { mode: 'pronounce', difficulty: 'easy', sound: true };
 
 function read<T>(key: string): T | null {
   try {
@@ -36,7 +52,9 @@ export function loadSettings(): Settings {
   return {
     mode: s.mode === 'synonym' ? 'synonym' : 'pronounce',
     difficulty: s.difficulty === 'medium' || s.difficulty === 'hard' ? s.difficulty : 'easy',
-    sound: typeof s.sound === 'boolean' ? s.sound : DEFAULTS.sound,
+    sound: typeof s.sound === 'boolean' ? s.sound : true,
+    accent: ACCENTS.find((a) => a === s.accent) ?? defaultAccent(),
+    forgiving: typeof s.forgiving === 'boolean' ? s.forgiving : true,
   };
 }
 

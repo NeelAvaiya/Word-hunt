@@ -1,7 +1,7 @@
 // Wrapper around speechSynthesis for playing a word aloud.
 
-/** How long after speech ends we keep ignoring the microphone (echo tail). */
-const MUTE_TAIL_MS = 700;
+/** Echo tail after speech ends. Short, because the mic session is restarted as well. */
+const MUTE_TAIL_MS = 150;
 /** Safety net: some browsers never fire onend. */
 const MAX_UTTERANCE_MS = 4000;
 
