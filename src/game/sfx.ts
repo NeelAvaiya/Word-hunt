@@ -91,6 +91,12 @@ export class Sfx {
     [0, 0.05, 0.1].forEach((d, i) => this.tone('triangle', 1300 + i * 420, 900 + i * 300, 0.09, 0.08, d));
   }
 
+  blast(): void {
+    this.burst(0.6, 0.7, 5000);
+    this.tone('sawtooth', 120, 900, 0.45, 0.2);
+    this.tone('sine', 220, 40, 0.6, 0.6);
+  }
+
   hit(): void {
     this.burst(0.6, 1, 1100);
     this.tone('sawtooth', 240, 45, 0.5, 0.4);

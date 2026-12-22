@@ -19,6 +19,10 @@ export interface Alien {
   /** Progress per second. */
   speed: number;
   variant: number;
+  /** Bonus alien. */
+  gold: boolean;
+  /** Progress still to be pushed back by an Echo Blast. */
+  push: number;
   phase: number;
   state: 'alive' | 'targeted';
   /** Last drawn centre in CSS pixels (laser target, particles). */

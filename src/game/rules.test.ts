@@ -13,6 +13,8 @@ import {
   registerMiss,
   registerWrong,
   waveSettings,
+  BLAST_STREAK,
+  cheerFor,
 } from './rules';
 
 const word = (w: string, level: WordEntry['level'] = 'easy'): WordEntry => ({
@@ -140,6 +142,27 @@ describe('waves', () => {
     const late = waveSettings(100, 'hard');
     expect(late.descentSeconds).toBeGreaterThanOrEqual(4);
     expect(late.spawnInterval).toBeGreaterThanOrEqual(0.8);
+  });
+});
+
+describe('rewards', () => {
+  it('sets off an Echo Blast every few kills in a row', () => {
+    const s = createScoreState();
+    const blasts: number[] = [];
+    for (let i = 1; i <= BLAST_STREAK * 2; i++) if (registerKill(s, word(`w${i}`)).blast) blasts.push(i);
+    expect(blasts).toEqual([BLAST_STREAK, BLAST_STREAK * 2]);
+  });
+
+  it('golden aliens triple the points and repair one life, never above the maximum', () => {
+    const s = createScoreState();
+    expect(registerKill(s, word('a'), { gold: true })).toMatchObject({ points: basePoints('easy') * 3, healed: false });
+    registerMiss(s, word('b'));
+    expect(registerKill(s, word('c'), { gold: true }).healed).toBe(true);
+    expect(s.lives).toBe(MAX_LIVES);
+  });
+
+  it('cheers at milestones only', () => {
+    expect([1, 3, 4, 5].map(cheerFor)).toEqual([null, 'NICE!', null, 'GREAT!']);
   });
 });
 

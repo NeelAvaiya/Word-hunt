@@ -9,6 +9,7 @@ export function startAttract(canvas: HTMLCanvasElement, isVisible: () => boolean
   const backdrop = new Backdrop();
   const aliens = Array.from({ length: 5 }, (_, i) => ({
     variant: i % ALIEN_VARIANTS,
+    gold: false,
     phase: i * 2.3,
     xN: [0.1, 0.9, 0.16, 0.84, 0.5][i],
     yN: [0.24, 0.5, 0.72, 0.86, 0.05][i],

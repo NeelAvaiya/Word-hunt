@@ -8,12 +8,13 @@ import { WordDeck } from './game/deck';
 import { Game } from './game/game';
 import { accuracy } from './game/rules';
 import { Sfx } from './game/sfx';
-import { SOUND_MATCH_FINAL, SOUND_MATCH_INTERIM, tokenize } from './speech/matcher';
+import { SOUND_MATCH_FINAL, SOUND_MATCH_INTERIM, SOUND_MATCH_RETRY, tokenize } from './speech/matcher';
 import { soundSimilarity } from './speech/phonetic';
 import { Recognizer, type RecognizerResult } from './speech/recognizer';
 import { Speaker } from './speech/speaker';
 import { ACCENTS, getHighScore, loadSettings, saveSettings, submitHighScore } from './storage';
 import { $ } from './ui/dom';
+import { Hints } from './ui/hints';
 import { Hud } from './ui/hud';
 import { renderGameOver, setPauseVisible, showScreen, type ScreenName } from './ui/screens';
 
@@ -21,7 +22,9 @@ type InputMode = 'voice' | 'typing';
 
 const isReady = (word: string) => word === 'already' || soundSimilarity(word, 'ready') >= 0.8;
 /** Text that has not changed for this long is treated as finished; browsers can take seconds. */
-const SETTLE_MS = 450;
+const SETTLE_MS = 300;
+/** Two near misses on one alien within this time count as a hit. */
+const RETRY_MS = 7000;
 /** A word heard again just after its kill is a late repeat, not a wrong answer. */
 const LATE_REPEAT_MS = 3000;
 
@@ -33,6 +36,8 @@ const speaker = new Speaker();
 const recognizer = new Recognizer();
 recognizer.lang = settings.accent;
 const hud = new Hud();
+const hints = new Hints(speaker.supported);
+hints.onHear = (word) => speaker.speak(word);
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
 // One deck per level for the whole page session, so words do not repeat
@@ -61,6 +66,7 @@ const game = new Game(
       hud.toast(left > 0 ? `missed: ${entry.word}` : `missed: ${entry.word}. Out of lives!`, 'bad'),
     // The canvas banner announces the wave.
     onWave: () => hud.clearToast(),
+    onFocus: (f) => hints.show(f),
     onGameOver: () => finishGame(),
   },
   sfx,
@@ -138,11 +144,13 @@ interface Heard {
 }
 const heardByKey = new Map<string, Heard>();
 let lastKillAt = -Infinity;
+let nearly = { id: -1, at: -Infinity };
 
 function resetResultTracking(): void {
   for (const h of heardByKey.values()) clearTimeout(h.timer);
   heardByKey.clear();
   lastKillAt = -Infinity;
+  nearly = { id: -1, at: -Infinity };
 }
 
 function beginGame(mode: InputMode): void {
@@ -151,6 +159,7 @@ function beginGame(mode: InputMode): void {
   hidePause();
   go('game');
   resetResultTracking();
+  hints.enabled = settings.mode === 'synonym';
   hud.setHeard('');
   hud.clearToast();
   typeForm.hidden = mode !== 'typing';
@@ -193,9 +202,18 @@ function handleGameResult(r: RecognizerResult): void {
   }
   heardByKey.delete(r.key);
   if (heard.kills === 0 && tokenize(text).length > 0 && performance.now() - lastKillAt > LATE_REPEAT_MS) {
+    const now = performance.now();
+    const id = settings.forgiving ? game.nearMiss(r.alternatives, SOUND_MATCH_RETRY) : null;
+    if (id !== null && id === nearly.id && now - nearly.at < RETRY_MS) {
+      // Same alien, second honest try: the recogniser is the problem, not the player.
+      tryMatch(heard, r.alternatives, SOUND_MATCH_RETRY);
+      nearly = { id: -1, at: -Infinity };
+      if (heard.kills > 0) return;
+    }
+    if (id !== null) nearly = { id, at: now };
     game.registerWrong();
     sfx.wrong();
-    hud.toast(`no match: heard '${text}'`, 'bad');
+    hud.toast(id !== null ? `so close! heard '${text}', say it again` : `no match: heard '${text}'`, 'bad');
   }
 }
 

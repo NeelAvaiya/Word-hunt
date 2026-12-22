@@ -1,6 +1,7 @@
 // Pure functions for normalising speech/typed text and matching it against aliens.
 // No DOM access here, so everything is unit-testable.
 import { WORDS, type WordEntry } from '../data/words';
+import { MISHEARD } from '../data/misheard';
 import { soundCode, soundSimilarity } from './phonetic';
 
 export type GameMode = 'pronounce' | 'synonym';
@@ -120,6 +121,8 @@ export function findMatches(
 /** How alike a word must sound. Interim text is still changing, so it needs a closer match. */
 export const SOUND_MATCH_FINAL = 0.78;
 export const SOUND_MATCH_INTERIM = 0.88;
+/** Good enough when the player tries the same alien twice in a row. */
+export const SOUND_MATCH_RETRY = 0.6;
 /** Needed when the sound is very short, or when another word in the game was clearly heard. */
 const SOUND_MATCH_SURE = 0.92;
 /** The best alien must beat the runner-up by this much; otherwise it is too close to call. */
@@ -150,11 +153,19 @@ export function findSoundMatch(
   const scored = targets.map((t) => ({ id: t.id, token: '', score: 0 }));
   alternatives.forEach((alt, rank) => {
     // Only the newest words: older ones in a long phrase have already had their chance.
-    for (const tok of candidateTokens(tokenize(alt).slice(-3))) {
-      if (tok.length < 2 || IGNORED.has(tok) || consumed.has(tok)) continue;
+    const words = tokenize(alt);
+    // Filler words are noise inside a phrase, but said alone they are an attempt ("and" for "end").
+    const alone = new Set(words).size === 1;
+    for (const tok of candidateTokens(words.slice(-3))) {
+      if (consumed.has(tok) || (!alone && (tok.length < 2 || IGNORED.has(tok)))) continue;
       targets.forEach((target, i) => {
         if (mode === 'synonym' && shownForms(target.entry).includes(tok)) return;
         for (const answer of acceptedAnswers(target.entry, mode)) {
+          if (MISHEARD.get(answer)?.has(tok)) {
+            const sure = 0.97 - rank * 0.005;
+            if (sure > scored[i].score) scored[i] = { id: target.id, token: tok, score: sure };
+            continue;
+          }
           // A stray plural ("vegetables") is still the right word.
           const plural = tok.length > 3 && tok.endsWith('s') ? soundSimilarity(tok.slice(0, -1), answer) - 0.03 : 0;
           const score = Math.max(soundSimilarity(tok, answer), plural) - rank * 0.005;

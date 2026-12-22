@@ -77,13 +77,14 @@ const CLOSE: Record<string, number> = {};
 const close = (cost: number, ...groups: string[]) => {
   for (const g of groups) for (const a of g) for (const b of g) if (a !== b) CLOSE[a + b] = cost;
 };
+// Neighbouring vowels: accents shift these most ("whole" / "hall", "end" / "and").
+close(0.4, 'AE', 'EI', 'AO', 'OU');
 close(0.5, 'fs', 'sT', 'fT', 'lr', 'hf');
 close(0.3, 'pb', 'td', 'kg', 'fv', 'sz', 'vw', 'mn', 'CJ', 'CS', 'sS', 'zJ', 'gJ', 'Td', 'tT');
 
 function swapCost(a: string, b: string): number {
   if (a === b) return 0;
-  if (isVowel(a) && isVowel(b)) return 0.5;
-  return CLOSE[a + b] ?? 1;
+  return CLOSE[a + b] ?? (isVowel(a) && isVowel(b) ? 0.5 : 1);
 }
 
 const dropCost = (c: string) => (isVowel(c) ? 0.6 : c === 'h' || c === 'r' ? 0.7 : 1);

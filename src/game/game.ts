@@ -21,7 +21,6 @@ import {
 import {
   COLORS,
   FONT_STACK,
-  SPECIES,
   drawAlien,
   drawBanner,
   drawFlashes,
@@ -33,8 +32,12 @@ import {
   drawRings,
   drawShip,
   labelMetrics,
+  speciesOf,
 } from './render';
 import {
+  BLAST_STREAK,
+  GOLD_EVERY,
+  cheerFor,
   createScoreState,
   multiplierFor,
   registerKill,
@@ -52,16 +55,30 @@ export interface GameConfig {
   reducedMotion: boolean;
 }
 
+export interface Focus {
+  entry: WordEntry;
+  /** Which half of the screen the alien is in. */
+  side: 'left' | 'right';
+  /** Far enough down that the player needs help. */
+  close: boolean;
+}
+
 export interface GameEvents {
   onStats(s: Readonly<ScoreState>, nextMultiplier: number): void;
   onLifeLost(entry: WordEntry, livesLeft: number): void;
   onWave(wave: number): void;
+  /** The alien closest to the ship changed, or moved far enough to change its hint. */
+  onFocus(f: Focus | null): void;
   onGameOver(s: Readonly<ScoreState>): void;
 }
 
 /** Time scale while a word is being played aloud. */
 const SLOW_MOTION = 0.3;
-const BANNER_SECONDS = 1.8;
+const BANNER_SECONDS = 1.3;
+/** How far down an alien is when its full hint appears. */
+const HINT_AT = 0.3;
+const QUICK_ABOVE = 0.35;
+const BLAST_PUSH = 0.3;
 const GAME_OVER_DELAY = 1.8;
 /** Brief freeze on impact; makes hits feel solid. */
 const HIT_STOP = 0.05;
@@ -101,6 +118,8 @@ export class Game {
   private flash = 0;
   private shake = 0;
   private hitStop = 0;
+  private spawned = 0;
+  private focusKey = '';
   private charge = 0;
   private recoil = 0;
   private shield = 0;
@@ -169,6 +188,9 @@ export class Game {
     this.flashes = [];
     this.hitStop = this.charge = this.recoil = this.shield = 0;
     this.voiceActive = false;
+    this.spawned = 0;
+    this.focusKey = '';
+    this.events.onFocus(null);
     if (!cfg.reducedMotion) this.backdrop.warp();
     this.spawnTimer = 0.4;
     this.flash = 0;
@@ -224,6 +246,11 @@ export class Game {
     if (!this.isAcceptingInput) return [];
     const m = findSoundMatch(alternatives, this.targets(), this.cfg.mode, consumed, minScore);
     return m ? this.fireAll([m], consumed) : [];
+  }
+
+  /** Which alien the player was probably aiming at, without firing. */
+  nearMiss(alternatives: readonly string[], minScore: number): number | null {
+    return findSoundMatch(alternatives, this.targets(), this.cfg.mode, new Set(), minScore)?.id ?? null;
   }
 
   /** Check a transcript (or typed text) against the aliens and fire at every match. */
@@ -327,11 +354,18 @@ export class Game {
         a.phase += gdt;
         if (a.state !== 'alive') continue;
         a.yN += a.speed * gdt;
+        if (a.push > 0) {
+          const step = Math.min(a.push, dt * 1.1);
+          a.push -= step;
+          a.yN = Math.max(0.02, a.yN - step);
+        }
         if (a.yN >= 1) this.reachShip(a);
       }
     } else {
       this.bannerT = Math.max(0, this.bannerT - dt);
     }
+
+    this.updateFocus();
 
     for (let i = this.lasers.length - 1; i >= 0; i--) {
       const l = this.lasers[i];
@@ -375,11 +409,26 @@ export class Game {
     }
   }
 
+  private updateFocus(): void {
+    let f: Alien | null = null;
+    if (!this.state.gameOver) {
+      for (const a of this.aliens) if (a.state === 'alive' && (!f || a.yN > f.yN)) f = a;
+    }
+    const close = !!f && f.yN >= HINT_AT;
+    const key = f ? `${f.id}:${close}` : '';
+    if (key === this.focusKey) return;
+    this.focusKey = key;
+    this.events.onFocus(f && { entry: f.entry, side: f.xN < 0.5 ? 'left' : 'right', close });
+  }
+
   private spawn(descentSeconds: number): void {
     if (!this.deck) return;
     const onScreen = new Set(this.aliens.map((a) => a.entry.word));
     const entry = this.deck.draw(onScreen);
+    this.spawned += 1;
     this.aliens.push({
+      gold: this.spawned % GOLD_EVERY === 0,
+      push: 0,
       id: this.nextId++,
       entry,
       xN: pickSpawnX(this.aliens),
@@ -397,10 +446,10 @@ export class Game {
   private fire(a: Alien): void {
     a.state = 'targeted';
     a.speakerBox = null;
-    const kill = registerKill(this.state, a.entry);
+    const kill = registerKill(this.state, a.entry, { gold: a.gold, quick: a.yN < QUICK_ABOVE });
     const L = this.layout;
     const noseY = L.shipY - L.shipSize * 0.6;
-    this.lasers.push({ alienId: a.id, fromX: L.shipX, fromY: noseY, toX: a.px, toY: a.py, t: 0, duration: 0.24, color: kill.multiplier >= 3 ? COLORS.hot : COLORS.accent });
+    this.lasers.push({ alienId: a.id, fromX: L.shipX, fromY: noseY, toX: a.px, toY: a.py, t: 0, duration: 0.16, color: kill.multiplier >= 3 ? COLORS.hot : COLORS.accent });
     this.flashes.push({ x: L.shipX, y: noseY, t: 0, duration: 0.16, radius: L.shipSize * 0.8, color: COLORS.accent });
     this.recoil = 1;
     this.aimAngle = clamp(Math.atan2(a.px - L.shipX, noseY - a.py), -1.1, 1.1);
@@ -413,6 +462,12 @@ export class Game {
       t: 0,
       big: kill.multiplier > 1,
     });
+    const cheer = cheerFor(this.state.streak);
+    if (kill.healed || cheer) {
+      this.popups.push({ text: kill.healed ? '+1 LIFE' : (cheer ?? ''), x: L.w / 2, y: L.shipY - L.shipSize * 1.1, t: 0, big: true });
+    }
+    if (a.gold) this.sfx.confirm();
+    if (kill.blast) this.blast();
     if (kill.waveUp) {
       this.showBanner(`WAVE ${kill.wave}`);
       this.sfx.wave();
@@ -422,13 +477,27 @@ export class Game {
     this.emitStats();
   }
 
+  /** A ring of sound from the ship that throws every other alien back up the screen. */
+  private blast(): void {
+    const L = this.layout;
+    const reach = Math.hypot(L.w, L.h);
+    for (const a of this.aliens) if (a.state === 'alive') a.push = BLAST_PUSH;
+    for (let i = 0; i < 3; i++) {
+      this.rings.push({ x: L.shipX, y: L.shipY, t: -i * 0.09, duration: 0.8, radius: reach, color: i === 1 ? COLORS.hot : COLORS.accent });
+    }
+    this.flashes.push({ x: L.shipX, y: L.shipY, t: 0, duration: 0.4, radius: L.shipSize * 3, color: COLORS.hot });
+    this.popups.push({ text: 'ECHO BLAST!', x: L.w / 2, y: L.h * 0.55, t: 0, big: true });
+    if (!this.cfg.reducedMotion) this.shake = Math.max(this.shake, 0.55);
+    this.sfx.blast();
+  }
+
   private explode(alienId: number): void {
     const idx = this.aliens.findIndex((a) => a.id === alienId);
     if (idx < 0) return;
     const a = this.aliens[idx];
     this.aliens.splice(idx, 1);
     const { r, fontPx } = this.layout;
-    const sp = SPECIES[a.variant % SPECIES.length];
+    const sp = speciesOf(a);
     const { px: x, py: y } = a;
     const pick = (...c: string[]) => c[Math.floor(Math.random() * c.length)];
     burst(this.particles, 10, r * 3, () => ({
@@ -573,7 +642,7 @@ export class Game {
       if (a.state === 'alive') {
         const warn = a.yN > 0.72 ? (still ? 1 : 0.5 + 0.5 * Math.sin(this.time * 12)) : 0;
         ctx.font = `700 ${L.fontPx}px ${FONT_STACK}`;
-        a.speakerBox = drawLabel(ctx, a.entry.word, cx, cy + L.r + 4, L.fontPx, m, warn, a === danger);
+        a.speakerBox = drawLabel(ctx, a.entry.word, cx, cy + L.r + 4, L.fontPx, m, warn, a === danger, a.gold);
       }
     }
 
@@ -581,6 +650,18 @@ export class Game {
     drawRings(ctx, this.rings);
 
     if (this.state.lives > 0) {
+      // Blast charge: segments of an arc around the ship.
+      const lit = this.state.streak % BLAST_STREAK;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < BLAST_STREAK - 1; i++) {
+        const span = Math.PI / (BLAST_STREAK - 1);
+        ctx.beginPath();
+        ctx.arc(L.shipX, L.shipY, L.shipSize * 0.82, Math.PI + i * span + 0.06, Math.PI + (i + 1) * span - 0.06);
+        ctx.strokeStyle = i < lit ? COLORS.hot : COLORS.labelEdge;
+        ctx.globalAlpha = i < lit ? 0.95 : 0.25;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
       drawShip(
         ctx,
         L.shipX,

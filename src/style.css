@@ -561,6 +561,55 @@ button.mic {
   color: var(--mid);
 }
 
+/* Synonym helper */
+.hints {
+  position: absolute;
+  bottom: 10px;
+  width: min(34%, 190px);
+  display: grid;
+  gap: 5px;
+}
+
+.hints[hidden] {
+  display: none;
+}
+
+.hints[data-corner='left'] {
+  left: 8px;
+}
+
+.hints[data-corner='right'] {
+  right: 8px;
+}
+
+.hints-title {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.2;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.hint-word {
+  min-width: 0;
+  min-height: 36px;
+  padding: 2px 8px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: clamp(0.82rem, 3.7vw, 1.05rem);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  color: var(--hot);
+  background: var(--glass);
+  border-color: var(--hot);
+}
+
+.hint-word.masked {
+  color: var(--mid);
+  border-color: var(--dim);
+  letter-spacing: 0.06em;
+}
+
 /* ---------------------------------------------------------------- game over */
 
 .new-high {

@@ -30,6 +30,11 @@ export const SPECIES: readonly Species[] = [
   { glow: '#a4f04a', light: '#e2ffb0', body: '#5a8f26', dark: '#1a3010' }, // crawler
 ];
 
+const GOLD: Species = { glow: '#ffd23f', light: '#fff3b8', body: '#d99a12', dark: '#5a3503' };
+
+export const speciesOf = (a: Pick<Alien, 'variant' | 'gold'>): Species =>
+  a.gold ? GOLD : SPECIES[a.variant % SPECIES.length];
+
 // ------------------------------------------------------------------ glow sprites
 
 const glowCache = new Map<string, HTMLCanvasElement>();
@@ -221,7 +226,21 @@ export function drawAlien(
   still: boolean,
 ): void {
   const p = still ? 0 : a.phase;
-  const sp = SPECIES[a.variant % SPECIES.length];
+  const sp = speciesOf(a);
+  if (a.gold) {
+    drawGlow(ctx, x, y, r * 3.2, '#ffd23f', still ? 0.6 : 0.5 + 0.2 * Math.sin(p * 6));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(p * 0.8);
+    ctx.fillStyle = '#ffd23f';
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.globalAlpha = 0.3;
+      poly(ctx, r, [-0.1, 1.2, 0.1, 1.2, 0, i % 2 ? 1.65 : 2]);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   const blink = !still && a.phase % 3.1 < 0.12;
   drawGlow(ctx, x, y, r * 2.1, sp.glow, 0.32 + threat * 0.25);
   if (threat > 0) drawGlow(ctx, x, y, r * 2.4, COLORS.danger, threat * (still ? 0.5 : 0.35 + 0.25 * Math.sin(p * 10)));
@@ -415,10 +434,11 @@ export function drawLabel(
   /** 0 = normal, up to 1 = about to hit the ship. */
   warn: number,
   focused: boolean,
+  gold: boolean,
 ): Box {
   const x = cx - m.boxW / 2;
   const cut = m.boxH * 0.26;
-  const edge = warn > 0 ? COLORS.danger : focused ? COLORS.accent : COLORS.labelEdge;
+  const edge = warn > 0 ? COLORS.danger : gold ? '#ffd23f' : focused ? COLORS.accent : COLORS.labelEdge;
   if (warn > 0) drawGlow(ctx, cx, top + m.boxH / 2, m.boxW * 0.75, COLORS.danger, warn * 0.45);
   ctx.beginPath();
   ctx.moveTo(x + cut, top);
@@ -581,6 +601,7 @@ export function drawRings(ctx: Ctx, list: readonly Ring[]): void {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const r of list) {
+    if (r.t < 0) continue; // delayed ring
     const k = r.t / r.duration;
     const ease = 1 - (1 - k) ** 3;
     ctx.strokeStyle = r.color;

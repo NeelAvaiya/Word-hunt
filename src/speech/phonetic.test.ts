@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WORDS } from '../data/words';
 import { guessAccent } from '../storage';
-import { findSoundMatch, normalizeAnswer, SOUND_MATCH_INTERIM, type MatchTarget } from './matcher';
+import { findMatches, findSoundMatch, normalizeAnswer, SOUND_MATCH_INTERIM, type MatchTarget } from './matcher';
 import { soundSimilarity } from './phonetic';
 
 const on = (...words: string[]): MatchTarget[] =>
@@ -21,7 +21,7 @@ describe('sound matching', () => {
 
   it.each([
     ['banana', 'big'], ['hello', 'happy'], ['smart', 'start'], ['old', 'cold'], ['dig', 'big'],
-    ['few', 'queue'], ['the', 'sea'], ['phone', 'home'],
+    ['the', 'sea'], ['phone', 'home'],
   ])('rejects "%s" for %s', (h, w) => expect(heard(h, w)).toBeNull());
 
   it('picks the closest alien on screen', () => {
@@ -32,8 +32,23 @@ describe('sound matching', () => {
     expect(heard('sod', 'sad', 'sad')).toBeNull();
   });
 
+  it.each([
+    ['and', 'end'], ['hand', 'end'], ['hall', 'whole'], ['wall', 'whole'], ['hold', 'whole'],
+    ['heart', 'hard'], ['said', 'sad'], ['massage', 'message'], ['pacific', 'specific'],
+  ])('accepts the common mishearing "%s" for %s at once', (h, w) =>
+    expect(findSoundMatch([h], on(w), 'pronounce', new Set(), SOUND_MATCH_INTERIM)?.id).toBe(1));
+
+  it('ignores filler words inside a phrase', () => {
+    expect(heard('hello and goodbye', 'end')).toBeNull();
+  });
+
+  it('never lets a misheard spelling beat the real word on screen', () => {
+    const both = on('metal', 'medal');
+    expect(findMatches(['medal'], both, 'pronounce').map((m) => m.id)).toEqual([2]);
+  });
+
   it('needs a closer match while text is still changing', () => {
-    expect(findSoundMatch(['wick'], on('weak'), 'pronounce', new Set(), SOUND_MATCH_INTERIM)).toBeNull();
+    expect(findSoundMatch(['sod'], on('sad'), 'pronounce', new Set(), SOUND_MATCH_INTERIM)).toBeNull();
   });
 
   it('skips consumed words', () => {

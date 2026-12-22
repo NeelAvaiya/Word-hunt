@@ -76,6 +76,8 @@
               <li><b>Pronounce mode:</b> say the word on the alien. <b>Synonym mode:</b> say a word with the same meaning (the shown word itself does not count).</li>
               <li>You do not need to aim. Any alien whose word you say gets hit.</li>
               <li>If an alien reaches your ship you lose a life. You have 3 lives.</li>
+              <li>In Synonym mode, a corner panel helps you: first letters at once, full answers as the alien gets closer. Tap a masked answer to see it early, or tap an answer to hear it.</li>
+              <li>Golden aliens give triple points and repair a life. Every 6 kills in a row sets off an <b>Echo Blast</b> that throws all aliens back.</li>
               <li>Kill aliens in a row without losing a life to raise your combo up to x5. Every 10 kills starts a faster wave.</li>
               <li>Being missed? Set <b>Your accent</b> under Voice, and use <b>Forgiving</b>.</li>
               <li>Tap the speaker icon next to a word to hear how it is pronounced. The game slows down while it plays.</li>
@@ -133,6 +135,7 @@
         </header>
         <div class="stage">
           <canvas id="game-canvas" aria-label="Game area. Aliens with words descend toward your ship."></canvas>
+          <div id="hints" class="hints" hidden></div>
           <div id="hud-toast" class="toast" role="status" aria-live="polite"></div>
         </div>
         <footer class="hud-bottom">

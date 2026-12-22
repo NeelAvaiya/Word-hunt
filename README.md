@@ -8,6 +8,8 @@ English words fly toward your ship; say a word out loud to destroy its alien.
 - Easy / Medium / Hard word lists (50 words each), 3 lives, combo multiplier up to x5, a new wave every 10 kills.
 - **Forgiving listening**: words that sound almost the same as one on screen also count ("pig" for "big").
   Switch to **Strict** for exact words only. Pick your accent: Indian, American, British or Australian.
+- **Synonym helper**: a corner panel shows first letters, then full answers as the alien gets closer. Tap to hear them.
+- **Golden aliens** give triple points and repair a life; 6 kills in a row set off an **Echo Blast**.
 - Tap the speaker icon on an alien to hear the word; the game slows down while it plays.
 - **Typing mode** for browsers without speech recognition, or if you deny the microphone.
 
@@ -66,6 +68,7 @@ Notes:
 src/
   main.ts               bootstrapping, screen switching, wiring
   data/words.ts         150 word entries (word, level, synonyms, homophones, meaning)
+  data/misheard.ts      what recognisers often write instead of each word
   speech/matcher.ts     pure normalising and matching functions
   speech/phonetic.ts    sound codes and similarity for misheard words
   speech/recognizer.ts  SpeechRecognition wrapper (auto-restart, error mapping)
