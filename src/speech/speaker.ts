@@ -4,6 +4,7 @@
 const MUTE_TAIL_MS = 150;
 /** Safety net: some browsers never fire onend. */
 const MAX_UTTERANCE_MS = 4000;
+const MS_PER_CHARACTER = 130;
 
 export class Speaker {
   readonly supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -63,7 +64,7 @@ export class Speaker {
       this.onChange(true);
     }
     clearTimeout(this.safetyTimer);
-    this.safetyTimer = setTimeout(done, MAX_UTTERANCE_MS);
+    this.safetyTimer = setTimeout(done, Math.max(MAX_UTTERANCE_MS, text.length * MS_PER_CHARACTER));
     speechSynthesis.speak(u);
   }
 

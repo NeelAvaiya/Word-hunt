@@ -5,6 +5,12 @@ English words fly toward your ship; say a word out loud to destroy its alien.
 
 - **Pronounce mode**: say the word shown on the alien (homophones such as "write" for "right" count).
 - **Synonym mode**: say a word with the same meaning ("big" → "large"). The shown word does not count.
+- **Sound twins**: pairs that differ by one sound (week / wick). Only the exact sound counts.
+- **Coach**: after a miss it says what it heard and how to make the right sound.
+- **Weak words**: missed words come back until each is said clearly 3 times.
+- **Sentence boss**: read a whole sentence aloud at the end of every wave.
+- **Speaking round**: talk for 45 seconds, then see your speed, variety and filler words.
+- **Daily goal**: 5 minutes a day, with a streak and a 7-day chart. Saved in this browser only; there is no server.
 - Easy / Medium / Hard word lists (50 words each), 5 lives, combo multiplier up to x5, a new wave every 10 kills.
 - **Forgiving listening**: words that sound almost the same as one on screen also count ("pig" for "big").
   Switch to **Strict** for exact words only. Pick your accent: Indian, American, British or Australian.
@@ -73,6 +79,11 @@ src/
   speech/phonetic.ts    sound codes and similarity for misheard words
   speech/recognizer.ts  SpeechRecognition wrapper (auto-restart, error mapping)
   speech/speaker.ts     speechSynthesis wrapper (mutes matching while speaking)
+  data/twins.ts         sound pairs and how to make each sound
+  data/sentences.ts     boss sentences and speaking topics
+  progress.ts           weak words, daily minutes and streak
+  speech/coach.ts       turns a mishearing into a tip
+  speech/talk.ts        measures a short talk
   game/rules.ts         pure rules: lives, score, combo, waves, difficulty curve
   game/deck.ts          no-repeat word deck
   game/game.ts          game loop (requestAnimationFrame + delta time)

@@ -75,6 +75,32 @@ export function isAccepted(heard: string, entry: WordEntry, mode: GameMode): boo
   return candidateTokens(tokenize(heard)).some((t) => target.has(t));
 }
 
+/** How well a transcript covers one word of a sentence. */
+export function sentenceWordHeard(alternatives: readonly string[], word: string): boolean {
+  const want = normalizeAnswer(word);
+  const need = soundCode(want).length <= 2 ? SOUND_MATCH_SURE : SOUND_MATCH_FINAL;
+  return alternatives.some((alt) =>
+    tokenize(alt).some((t) => t === want || MISHEARD.get(want)?.has(t) || soundSimilarity(t, want) >= need),
+  );
+}
+
+/**
+ * Sound Twins: keep only the guesses that come before the twin was heard. Guesses are
+ * listed best first, and inside one guess the word said first decides.
+ */
+export function guessesBeforeTwin(
+  alternatives: readonly string[],
+  right: readonly string[],
+  wrong: readonly string[],
+  consumed: ReadonlySet<string> = new Set(),
+): readonly string[] {
+  const cut = alternatives.findIndex((alt) => {
+    const first = tokenize(alt).find((t) => !consumed.has(t) && (right.includes(t) || wrong.includes(t)));
+    return first !== undefined && wrong.includes(first);
+  });
+  return cut < 0 ? alternatives : alternatives.slice(0, cut);
+}
+
 export interface MatchTarget {
   id: number;
   entry: WordEntry;

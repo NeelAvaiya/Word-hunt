@@ -1,8 +1,8 @@
 // Game loop: spawning, movement, collisions and drawing.
 // Rules (lives, score, waves) live in rules.ts; matching lives in speech/matcher.ts.
 import type { WordEntry } from '../data/words';
-import { acceptedAnswers, findMatches, findSoundMatch, type GameMode, type Match } from '../speech/matcher';
-import type { WordDeck } from './deck';
+import { twinForms } from '../data/twins';
+import { acceptedAnswers, findMatches, findSoundMatch, guessesBeforeTwin, sentenceWordHeard, type GameMode, type Match } from '../speech/matcher';
 import { Backdrop } from './backdrop';
 import {
   ALIEN_VARIANTS,
@@ -23,6 +23,7 @@ import {
   FONT_STACK,
   drawAlien,
   drawBanner,
+  drawBoss,
   drawFlashes,
   drawLabel,
   drawLaser,
@@ -31,12 +32,16 @@ import {
   drawReticle,
   drawRings,
   drawShip,
+  drawTag,
   labelMetrics,
   speciesOf,
 } from './render';
 import {
   BLAST_STREAK,
+  BOSS_POINTS_PER_WORD,
+  BOSS_SHARE,
   GOLD_EVERY,
+  bossSeconds,
   cheerFor,
   createScoreState,
   multiplierFor,
@@ -52,7 +57,31 @@ import type { Sfx } from './sfx';
 export interface GameConfig {
   mode: GameMode;
   difficulty: Difficulty;
+  /** Aliens arrive in pairs and only the marked one can be hit, by its exact sound. */
+  twins: boolean;
+  /** Next sentence for the boss at the end of a wave. */
+  nextSentence: () => string;
   reducedMotion: boolean;
+}
+
+/** Anything that deals out words: a shuffled deck or the twin dealer. */
+export interface WordSource {
+  draw(onScreen?: ReadonlySet<string>): WordEntry;
+}
+
+export interface BossView {
+  words: readonly string[];
+  hit: readonly boolean[];
+}
+
+interface Boss {
+  words: string[];
+  hit: boolean[];
+  t: number;
+  total: number;
+  hurt: number;
+  px: number;
+  py: number;
 }
 
 export interface Focus {
@@ -63,10 +92,12 @@ export interface Focus {
 
 export interface GameEvents {
   onStats(s: Readonly<ScoreState>, nextMultiplier: number): void;
-  onLifeLost(entry: WordEntry, livesLeft: number): void;
+  onLifeLost(entry: WordEntry | null, livesLeft: number): void;
   onWave(wave: number): void;
   /** A different alien is now closest to the ship. */
   onFocus(f: Focus | null): void;
+  /** The boss arrived, lost a word, or left (null). */
+  onBoss(b: BossView | null): void;
   onGameOver(s: Readonly<ScoreState>): void;
 }
 
@@ -96,8 +127,8 @@ export class Game {
   state: ScoreState = createScoreState();
 
   private readonly ctx: CanvasRenderingContext2D;
-  private cfg: GameConfig = { mode: 'pronounce', difficulty: 'easy', reducedMotion: false };
-  private deck: WordDeck | null = null;
+  private cfg: GameConfig = { mode: 'pronounce', difficulty: 'easy', twins: false, nextSentence: () => '', reducedMotion: false };
+  private deck: WordSource | null = null;
 
   private aliens: Alien[] = [];
   private lasers: Laser[] = [];
@@ -116,6 +147,9 @@ export class Game {
   private hitStop = 0;
   private spawned = 0;
   private focusKey = '';
+  private boss: Boss | null = null;
+  /** Seconds until the boss arrives; below 0 when none is due. */
+  private bossIn = -1;
   private charge = 0;
   private recoil = 0;
   private shield = 0;
@@ -171,7 +205,7 @@ export class Game {
     return this.running && !this.paused && !this.state.gameOver;
   }
 
-  start(cfg: GameConfig, deck: WordDeck): void {
+  start(cfg: GameConfig, deck: WordSource): void {
     this.stopLoop();
     this.cfg = cfg;
     this.deck = deck;
@@ -187,6 +221,9 @@ export class Game {
     this.spawned = 0;
     this.focusKey = '';
     this.events.onFocus(null);
+    this.boss = null;
+    this.bossIn = -1;
+    this.events.onBoss(null);
     if (!cfg.reducedMotion) this.backdrop.warp();
     this.spawnTimer = 0.4;
     this.flash = 0;
@@ -231,10 +268,68 @@ export class Game {
   }
 
   private targets(): { id: number; entry: WordEntry }[] {
-    return this.aliens
+    const all = this.aliens
       .filter((a) => a.state === 'alive')
       .sort((a, b) => b.yN - a.yN)
       .map((a) => ({ id: a.id, entry: a.entry }));
+    return this.cfg.twins ? all.slice(0, 1) : all;
+  }
+
+  /** The word the player should be saying now: the alien closest to the ship. */
+  get target(): { id: number; entry: WordEntry } | null {
+    return this.targets()[0] ?? null;
+  }
+
+  get alienCount(): number {
+    return this.aliens.filter((a) => a.state === 'alive').length;
+  }
+
+  entryOf(id: number): WordEntry | undefined {
+    return this.aliens.find((a) => a.id === id)?.entry;
+  }
+
+  /** True from the moment a wave ends until its boss is gone. */
+  get isBossTime(): boolean {
+    return this.boss !== null || this.bossIn >= 0;
+  }
+
+  /**
+   * Sound Twins: the recogniser lists its guesses best first, so the word counts only
+   * if it comes before its twin. `lenient` accepts it anywhere in the list.
+   */
+  submitTwin(alternatives: readonly string[], consumed: Set<string>, lenient: boolean): Match[] {
+    const hits: Match[] = [];
+    // Hitting one twin marks the other, so "week wick" in one breath can hit both.
+    for (let target = this.target; target?.entry.twin && this.isAcceptingInput; target = this.target) {
+      const usable = lenient ? alternatives : guessesBeforeTwin(alternatives, twinForms(target.entry.word), twinForms(target.entry.twin.word), consumed);
+      const hit = this.submit(usable, consumed);
+      if (hit.length === 0) break;
+      hits.push(...hit);
+    }
+    return hits;
+  }
+
+  /** Fire at every sentence word that was heard. Returns how many were new. */
+  submitBoss(alternatives: readonly string[]): number {
+    const b = this.boss;
+    if (!b || !this.isAcceptingInput) return 0;
+    let hits = 0;
+    b.words.forEach((word, i) => {
+      if (b.hit[i] || !sentenceWordHeard(alternatives, word)) return;
+      b.hit[i] = true;
+      hits += 1;
+    });
+    if (hits === 0) return 0;
+    const L = this.layout;
+    const noseY = L.shipY - L.shipSize * 0.6;
+    for (let i = 0; i < Math.min(hits, 4); i++) {
+      this.lasers.push({ alienId: -1, fromX: L.shipX, fromY: noseY, toX: b.px + (Math.random() - 0.5) * L.r * 2, toY: b.py, t: -i * 0.07, duration: 0.18, color: COLORS.hot });
+    }
+    this.recoil = 1;
+    this.sfx.laser(Math.min(5, 1 + b.hit.filter(Boolean).length / 2));
+    if (b.hit.filter(Boolean).length >= Math.ceil(b.words.length * BOSS_SHARE)) this.killBoss(b);
+    else this.events.onBoss({ words: b.words, hit: b.hit });
+    return hits;
   }
 
   /** Like submit(), but for words that only sound like an answer. Fires at most once. */
@@ -338,9 +433,12 @@ export class Game {
     if (!s.gameOver) {
       this.bannerT = Math.max(0, this.bannerT - dt);
       this.spawnTimer -= gdt;
+      this.updateBoss(gdt);
       const holdForBanner = this.bannerT > BANNER_SECONDS * 0.45;
-      if (!holdForBanner && this.spawnTimer <= 0 && this.aliens.length < settings.maxAliens) {
-        this.spawn(settings.descentSeconds);
+      const room = this.cfg.twins ? settings.maxAliens - 2 : settings.maxAliens - 1;
+      if (!holdForBanner && !this.isBossTime && this.spawnTimer <= 0 && this.aliens.length <= room) {
+        if (this.cfg.twins) this.spawnPair(settings.descentSeconds * 1.35);
+        else this.spawn(settings.descentSeconds);
         this.spawnTimer = settings.spawnInterval * (0.85 + Math.random() * 0.3);
       }
       // Never leave the player with an empty sky for long.
@@ -368,7 +466,8 @@ export class Game {
       l.t += dt;
       if (l.t >= l.duration) {
         this.lasers.splice(i, 1);
-        this.explode(l.alienId);
+        if (l.alienId >= 0) this.explode(l.alienId);
+        else if (this.boss) this.boss.hurt = 1;
       }
     }
 
@@ -416,19 +515,74 @@ export class Game {
     this.events.onFocus(f && { entry: f.entry, side: f.xN < 0.5 ? 'left' : 'right' });
   }
 
-  private spawn(descentSeconds: number): void {
+  private updateBoss(dt: number): void {
+    if (this.bossIn >= 0) {
+      this.bossIn -= dt;
+      if (this.bossIn < 0) {
+        const words = this.cfg.nextSentence().split(' ').filter(Boolean);
+        if (words.length > 0) {
+          this.boss = { words, hit: words.map(() => false), t: 0, total: bossSeconds(words.length), hurt: 0, px: this.layout.w / 2, py: 0 };
+          this.events.onBoss({ words, hit: this.boss.hit });
+        }
+      }
+    }
+    const b = this.boss;
+    if (!b) return;
+    b.t += dt;
+    b.hurt = Math.max(0, b.hurt - dt * 4);
+    if (b.t >= b.total) {
+      this.endBoss();
+      this.damage(null);
+    }
+  }
+
+  private killBoss(b: Boss): void {
+    const points = b.words.length * BOSS_POINTS_PER_WORD * multiplierFor(this.state.streak);
+    this.state.score += points;
+    const { r, w } = this.layout;
+    const { px: x, py: y } = b;
+    burst(this.particles, 90, r * 22, () => ({ x, y, color: Math.random() < 0.5 ? COLORS.hot : '#cdeeff', size: 1.5 + Math.random() * 3 }));
+    burst(this.particles, 26, r * 11, () => ({ x, y, color: Math.random() < 0.5 ? '#25709f' : '#cdeeff', kind: 'shard', size: r * (0.15 + Math.random() * 0.3), life: 1.2 }));
+    burst(this.particles, 14, r * 5, () => ({ x, y, color: COLORS.hot, kind: 'smoke', size: r * 1.2, life: 1 }));
+    for (let i = 0; i < 3; i++) this.rings.push({ x, y, t: -i * 0.12, duration: 0.8, radius: r * 7, color: i === 1 ? COLORS.hot : COLORS.accent });
+    this.flashes.push({ x, y, t: 0, duration: 0.45, radius: r * 7, color: COLORS.hot });
+    this.popups.push({ text: `BOSS DOWN! +${points}`, x: w / 2, y: y + r * 3, t: 0, big: true });
+    if (!this.cfg.reducedMotion) this.shake = 0.8;
+    this.sfx.explosion();
+    this.sfx.blast();
+    this.endBoss();
+    this.emitStats();
+  }
+
+  /** The boss is gone, one way or the other: carry on with the next wave. */
+  private endBoss(): void {
+    this.boss = null;
+    this.events.onBoss(null);
+    this.showBanner(`WAVE ${this.state.wave}`);
+    this.sfx.wave();
+    if (!this.cfg.reducedMotion) this.backdrop.warp();
+  }
+
+  private spawnPair(descentSeconds: number): void {
+    const pair = this.nextId;
+    const flip = Math.random() < 0.5;
+    for (const left of [flip, !flip]) this.spawn(descentSeconds, { pair, xN: left ? 0.26 : 0.74 });
+  }
+
+  private spawn(descentSeconds: number, twin?: { pair: number; xN: number }): void {
     if (!this.deck) return;
     const onScreen = new Set(this.aliens.map((a) => a.entry.word));
     const entry = this.deck.draw(onScreen);
     this.spawned += 1;
     this.aliens.push({
-      gold: this.spawned % GOLD_EVERY === 0,
+      pair: twin?.pair ?? 0,
+      gold: !twin && this.spawned % GOLD_EVERY === 0,
       push: 0,
       id: this.nextId++,
       entry,
-      xN: pickSpawnX(this.aliens),
+      xN: twin?.xN ?? pickSpawnX(this.aliens),
       yN: 0,
-      speed: (1 / descentSeconds) * (0.9 + Math.random() * 0.2),
+      speed: (1 / descentSeconds) * (twin ? 1 : 0.9 + Math.random() * 0.2),
       variant: Math.floor(Math.random() * ALIEN_VARIANTS),
       phase: Math.random() * 10,
       state: 'alive',
@@ -464,9 +618,10 @@ export class Game {
     if (a.gold) this.sfx.confirm();
     if (kill.blast) this.blast();
     if (kill.waveUp) {
-      this.showBanner(`WAVE ${kill.wave}`);
-      this.sfx.wave();
-      if (!this.cfg.reducedMotion) this.backdrop.warp();
+      // Clear the sky for the boss.
+      for (const other of [...this.aliens]) if (other.state === 'alive') this.explode(other.id);
+      this.bossIn = 1.2;
+      this.showBanner('SENTENCE BOSS!');
       this.events.onWave(kill.wave);
     }
     this.emitStats();
@@ -531,8 +686,14 @@ export class Game {
   }
 
   private reachShip(a: Alien): void {
-    this.aliens.splice(this.aliens.indexOf(a), 1);
-    const res = registerMiss(this.state, a.entry);
+    // A twin leaves with its partner, so one slip never costs two lives.
+    this.aliens = this.aliens.filter((o) => o !== a && (a.pair === 0 || o.pair !== a.pair || o.state !== 'alive'));
+    this.damage(a.entry);
+  }
+
+  /** The ship was hit. `entry` is the missed word, or null for the boss. */
+  private damage(entry: WordEntry | null): void {
+    const res = registerMiss(this.state, entry);
     const L = this.layout;
     this.flash = 1;
     if (!this.cfg.reducedMotion) this.shake = 1;
@@ -552,7 +713,7 @@ export class Game {
     this.rings.push({ x: L.shipX, y: L.shipY, t: 0, duration: 0.7, radius: L.shipSize * 2 * power, color: COLORS.danger });
     this.flashes.push({ x: L.shipX, y: L.shipY, t: 0, duration: 0.35, radius: L.shipSize * 2.2 * power, color: COLORS.hot });
     this.sfx.hit();
-    this.events.onLifeLost(a.entry, res.livesLeft);
+    this.events.onLifeLost(entry, res.livesLeft);
     this.emitStats();
     if (res.gameOver) {
       this.endTimer = GAME_OVER_DELAY;
@@ -641,7 +802,19 @@ export class Game {
       }
     }
 
-    for (const l of this.lasers) drawLaser(ctx, l);
+    if (this.cfg.twins && danger && danger.yN > 0.03) {
+      drawTag(ctx, 'SAY THIS', danger.px, danger.py - L.r * 1.75, L.fontPx);
+    }
+    if (this.boss) {
+      const b = this.boss;
+      const arrive = still ? 1 : 1 - (1 - Math.min(1, b.t / 0.7)) ** 3;
+      const br = Math.min(L.r * 1.5, L.h * 0.09);
+      b.px = L.w / 2 + (still ? 0 : Math.sin(this.time * 0.9) * L.w * 0.08);
+      b.py = -br * 2 + arrive * (br * 4 + 8);
+      drawBoss(ctx, b.px, b.py, br, b.hit, 1 - b.t / b.total, b.hurt, this.time, still);
+    }
+
+    for (const l of this.lasers) if (l.t >= 0) drawLaser(ctx, l);
     drawRings(ctx, this.rings);
 
     if (this.state.lives > 0) {

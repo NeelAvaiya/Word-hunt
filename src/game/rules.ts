@@ -3,6 +3,9 @@ import type { Level, WordEntry } from '../data/words';
 
 export type Difficulty = Level;
 
+/** What the player chose on the menu. Twins and weak words are said as shown. */
+export type PlayMode = 'pronounce' | 'synonym' | 'twins' | 'weak';
+
 export const MAX_LIVES = 5;
 export const KILLS_PER_WAVE = 10;
 export const MAX_MULTIPLIER = 5;
@@ -95,11 +98,11 @@ export interface MissResult {
 }
 
 /** An alien reached the ship. */
-export function registerMiss(s: ScoreState, entry: WordEntry): MissResult {
+export function registerMiss(s: ScoreState, entry: WordEntry | null): MissResult {
   if (s.gameOver) return { livesLeft: s.lives, gameOver: true };
   s.lives = Math.max(0, s.lives - 1);
   s.streak = 0;
-  if (!s.missed.some((m) => m.word === entry.word)) s.missed.push(entry);
+  if (entry && !s.missed.some((m) => m.word === entry.word)) s.missed.push(entry);
   if (s.lives === 0) s.gameOver = true;
   return { livesLeft: s.lives, gameOver: s.gameOver };
 }
@@ -108,6 +111,13 @@ export function registerMiss(s: ScoreState, entry: WordEntry): MissResult {
 export function registerWrong(s: ScoreState): void {
   if (!s.gameOver) s.wrong += 1;
 }
+
+/** Share of a boss sentence that must be heard. Recognisers often drop a small word. */
+export const BOSS_SHARE = 0.8;
+export const BOSS_POINTS_PER_WORD = 10;
+
+/** Seconds to read a boss sentence aloud, with time for a second try. */
+export const bossSeconds = (words: number): number => 8 + words * 1.3;
 
 /** Short cheer for a streak milestone, or null. */
 export function cheerFor(streak: number): string | null {

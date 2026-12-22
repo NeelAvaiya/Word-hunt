@@ -28,9 +28,11 @@
 
           <fieldset class="field">
             <legend>Mode</legend>
-            <div class="seg">
+            <div class="seg two">
               <label><input type="radio" name="mode" value="pronounce" checked /><span>Pronounce</span></label>
               <label><input type="radio" name="mode" value="synonym" /><span>Synonym</span></label>
+              <label><input type="radio" name="mode" value="twins" /><span>Sound twins</span></label>
+              <label><input type="radio" name="mode" value="weak" /><span>Weak words <b id="weak-count"></b></span></label>
             </div>
             <p class="hint" id="mode-hint"></p>
           </fieldset>
@@ -50,6 +52,24 @@
             <button id="btn-start" class="btn-primary" type="button">Start</button>
             <button id="btn-sound" class="btn-ghost" type="button" aria-pressed="true">Sound: on</button>
           </div>
+
+          <section class="field today" aria-labelledby="today-title">
+            <div class="today-head">
+              <h2 id="today-title">Daily goal</h2>
+              <p><b id="streak-count">0</b> <span id="streak-label">day streak</span></p>
+            </div>
+            <div class="goal" role="img" id="goal"><span id="goal-fill"></span></div>
+            <p class="hint" id="goal-text"></p>
+            <div class="week" id="week"></div>
+          </section>
+
+          <section class="field talk-card" aria-labelledby="talk-card-title">
+            <div>
+              <h2 id="talk-card-title">Speaking round</h2>
+              <p class="hint">Talk about a topic for 45 seconds. See your speed and filler words.</p>
+            </div>
+            <button id="btn-talk" type="button">Open</button>
+          </section>
 
           <fieldset class="field" id="voice-settings">
             <legend>Voice</legend>
@@ -74,6 +94,9 @@
             <ul>
               <li>Alien ships carrying English words fly down toward your ship.</li>
               <li><b>Pronounce mode:</b> say the word on the alien. <b>Synonym mode:</b> say a word with the same meaning (the shown word itself does not count).</li>
+              <li><b>Sound twins:</b> two words that differ by one sound, like week and wick. Say the marked one. Only its exact sound counts, and a coach tells you how to fix it.</li>
+              <li><b>Weak words:</b> the words you missed come back until you say each one clearly 3 times.</li>
+              <li><b>Sentence boss:</b> after every wave, read a whole sentence aloud before its timer runs out.</li>
               <li>You do not need to aim. Any alien whose word you say gets hit.</li>
               <li>If an alien reaches your ship you lose a life. You have 5 lives.</li>
               <li>In Synonym mode, a corner panel gives clues with missing letters, like <b>s_m_le</b> for “simple”. Tap a clue to open it, and tap it again to hear it. Tick <b>Full words</b> to see every answer at once.</li>
@@ -140,6 +163,11 @@
             <div id="hints-words" class="hints-words"></div>
             <label class="hints-full"><input id="hints-full" type="checkbox" /> Full words</label>
           </div>
+          <div id="boss" class="boss" hidden>
+            <p class="boss-title">Read this aloud</p>
+            <p id="boss-words" class="boss-words"></p>
+            <button id="boss-hear" type="button">Hear it</button>
+          </div>
           <div id="hud-toast" class="toast" role="status" aria-live="polite"></div>
         </div>
         <footer class="hud-bottom">
@@ -159,6 +187,36 @@
             <button type="submit" class="btn-primary">Fire</button>
           </form>
         </footer>
+      </section>
+
+      <!-- SPEAKING ROUND -->
+      <section id="screen-talk" class="screen" hidden aria-labelledby="talk-title">
+        <div class="panel">
+          <h2 id="talk-title" tabindex="-1" data-autofocus>Speaking round</h2>
+          <p id="talk-topic" class="talk-topic"></p>
+          <p class="hint" id="talk-help"></p>
+          <div class="talk-live" id="talk-live" hidden>
+            <span class="mic" id="talk-mic" data-status="off"><span class="mic-dot"></span><b id="talk-time">45</b></span>
+            <div class="goal"><span id="talk-fill"></span></div>
+          </div>
+          <p id="talk-text" class="talk-text" hidden></p>
+          <div id="talk-error" class="notice bad" role="alert" hidden></div>
+          <div id="talk-report" hidden>
+            <dl class="results">
+              <div><dt>Words a minute</dt><dd id="talk-wpm"></dd></div>
+              <div><dt>Words</dt><dd id="talk-words"></dd></div>
+              <div><dt>Different words</dt><dd id="talk-different"></dd></div>
+              <div><dt>Filler words</dt><dd id="talk-fillers"></dd></div>
+            </dl>
+            <ul id="talk-advice"></ul>
+            <p class="hint">Browsers often leave out “um” and “uh”, so listen for those yourself.</p>
+          </div>
+          <div class="actions">
+            <button id="btn-talk-start" class="btn-primary" type="button">Start talking</button>
+            <button id="btn-talk-new" type="button">New topic</button>
+            <button id="btn-talk-back" class="btn-ghost" type="button">Menu</button>
+          </div>
+        </div>
       </section>
 
       <!-- PAUSE (overlay on top of the game) -->
@@ -192,6 +250,7 @@
           </dl>
           <div class="actions">
             <button id="btn-again" class="btn-primary" type="button">Play again</button>
+            <button id="btn-practise" type="button" hidden>Practise weak words</button>
             <button id="btn-menu" class="btn-ghost" type="button">Menu</button>
           </div>
           <h3>Missed words</h3>

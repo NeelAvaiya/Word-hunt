@@ -19,6 +19,8 @@ export interface Alien {
   /** Progress per second. */
   speed: number;
   variant: number;
+  /** Shared by two aliens that arrive together in Sound Twins; 0 for the rest. */
+  pair: number;
   /** Bonus alien. */
   gold: boolean;
   /** Progress still to be pushed back by an Echo Blast. */

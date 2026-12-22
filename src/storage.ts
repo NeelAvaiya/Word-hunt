@@ -1,10 +1,9 @@
 // Settings and high scores in localStorage. Every access is guarded because
 // storage can be unavailable (private browsing, disabled cookies).
-import type { GameMode } from './speech/matcher';
-import type { Difficulty } from './game/rules';
+import type { Difficulty, PlayMode } from './game/rules';
 
 export interface Settings {
-  mode: GameMode;
+  mode: PlayMode;
   difficulty: Difficulty;
   sound: boolean;
   /** Accent the recogniser listens for. */
@@ -27,6 +26,8 @@ export function guessAccent(languages: readonly string[], timeZone: string): Acc
 function defaultAccent(): Accent {
   return guessAccent(navigator.languages ?? [], Intl.DateTimeFormat().resolvedOptions().timeZone ?? '');
 }
+
+export const PLAY_MODES: readonly PlayMode[] = ['pronounce', 'synonym', 'twins', 'weak'];
 
 const SETTINGS_KEY = 'echo-hunter:settings';
 const SCORES_KEY = 'echo-hunter:highscores';
@@ -52,7 +53,7 @@ function write(key: string, value: unknown): void {
 export function loadSettings(): Settings {
   const s = read<Partial<Settings>>(SETTINGS_KEY) ?? {};
   return {
-    mode: s.mode === 'synonym' ? 'synonym' : 'pronounce',
+    mode: PLAY_MODES.find((m) => m === s.mode) ?? 'pronounce',
     difficulty: s.difficulty === 'medium' || s.difficulty === 'hard' ? s.difficulty : 'easy',
     sound: typeof s.sound === 'boolean' ? s.sound : true,
     accent: ACCENTS.find((a) => a === s.accent) ?? defaultAccent(),
@@ -65,16 +66,16 @@ export function saveSettings(s: Settings): void {
   write(SETTINGS_KEY, s);
 }
 
-const scoreKey = (mode: GameMode, difficulty: Difficulty) => `${mode}:${difficulty}`;
+const scoreKey = (mode: PlayMode, difficulty: Difficulty) => `${mode}:${difficulty}`;
 
-export function getHighScore(mode: GameMode, difficulty: Difficulty): number {
+export function getHighScore(mode: PlayMode, difficulty: Difficulty): number {
   const all = read<Record<string, number>>(SCORES_KEY) ?? {};
   const v = all[scoreKey(mode, difficulty)];
   return typeof v === 'number' && Number.isFinite(v) ? v : 0;
 }
 
 /** Stores the score if it beats the record. Returns true for a new high score. */
-export function submitHighScore(mode: GameMode, difficulty: Difficulty, score: number): boolean {
+export function submitHighScore(mode: PlayMode, difficulty: Difficulty, score: number): boolean {
   const all = read<Record<string, number>>(SCORES_KEY) ?? {};
   const key = scoreKey(mode, difficulty);
   if (score > 0 && score > (all[key] ?? 0)) {

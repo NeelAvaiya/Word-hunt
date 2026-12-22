@@ -409,6 +409,42 @@ export function drawAlien(
   ctx.restore();
 }
 
+/** Sentence boss: a huge watcher inside a shield with one plate per word still to say. */
+export function drawBoss(ctx: Ctx, x: number, y: number, r: number, hit: readonly boolean[], timeLeft: number, hurt: number, t: number, still: boolean): void {
+  drawGlow(ctx, x, y, r * 3, COLORS.danger, 0.4 + hurt * 0.5);
+  drawAlien(ctx, { variant: 2, gold: false, phase: t } as Alien, x, y, r * 1.15, 0, still);
+  const n = hit.length;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(still ? 0 : t * 0.35);
+  ctx.lineCap = 'round';
+  hit.forEach((h, i) => {
+    const a = (i / n) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.62, a + 0.07, a + (Math.PI * 2) / n - 0.07);
+    ctx.strokeStyle = h ? COLORS.labelEdge : COLORS.danger;
+    ctx.globalAlpha = h ? 0.2 : 1;
+    ctx.lineWidth = h ? 2 : r * 0.16;
+    ctx.stroke();
+  });
+  ctx.restore();
+  // Time left before it fires
+  const w = r * 3.4;
+  ctx.fillStyle = 'rgba(4, 12, 20, 0.9)';
+  ctx.fillRect(x - w / 2, y + r * 1.9, w, 8);
+  ctx.fillStyle = timeLeft < 0.3 ? COLORS.danger : COLORS.hot;
+  ctx.fillRect(x - w / 2, y + r * 1.9, w * clamp(timeLeft, 0, 1), 8);
+}
+
+/** Small tag above the twin the player has to say. */
+export function drawTag(ctx: Ctx, text: string, x: number, y: number, fontPx: number): void {
+  ctx.font = `700 ${Math.round(fontPx * 0.62)}px ${FONT_STACK}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = COLORS.hot;
+  ctx.fillText(text, x, y);
+}
+
 // ------------------------------------------------------------------ word labels
 
 export interface LabelMetrics {

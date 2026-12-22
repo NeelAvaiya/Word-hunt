@@ -2,21 +2,27 @@
 import '@fontsource/chakra-petch/latin-500.css';
 import '@fontsource/chakra-petch/latin-700.css';
 import './style.css';
-import { wordsForLevel, type Level } from './data/words';
+import { SENTENCES } from './data/sentences';
+import { TWIN_PAIRS } from './data/twins';
+import { WORDS, wordsForLevel, type Level, type WordEntry } from './data/words';
 import { startAttract } from './game/attract';
-import { WordDeck } from './game/deck';
-import { Game } from './game/game';
+import { TwinDeck, WordDeck } from './game/deck';
+import { Game, type WordSource } from './game/game';
 import { accuracy } from './game/rules';
 import { Sfx } from './game/sfx';
+import { addPractice, loadProgress, markClear, markWeak, saveProgress, streak } from './progress';
+import { coach } from './speech/coach';
 import { SOUND_MATCH_FINAL, SOUND_MATCH_INTERIM, SOUND_MATCH_RETRY, tokenize } from './speech/matcher';
 import { soundSimilarity } from './speech/phonetic';
 import { Recognizer, type RecognizerResult } from './speech/recognizer';
 import { Speaker } from './speech/speaker';
-import { ACCENTS, getHighScore, loadSettings, saveSettings, submitHighScore } from './storage';
+import { ACCENTS, getHighScore, loadSettings, PLAY_MODES, saveSettings, submitHighScore } from './storage';
 import { $ } from './ui/dom';
 import { Hints } from './ui/hints';
 import { Hud } from './ui/hud';
 import { renderGameOver, setPauseVisible, showScreen, type ScreenName } from './ui/screens';
+import { TalkRound } from './ui/talk';
+import { renderToday } from './ui/today';
 
 type InputMode = 'voice' | 'typing';
 
@@ -52,6 +58,40 @@ const decks: Record<Level, WordDeck> = {
   hard: new WordDeck(wordsForLevel('hard')),
 };
 
+const twinDeck = new TwinDeck(TWIN_PAIRS);
+const sentenceDecks: Record<Level, string[]> = { easy: [], medium: [], hard: [] };
+
+/** A random boss sentence; none repeats until the level's list is used up. */
+function nextSentence(): string {
+  const pile = sentenceDecks[settings.difficulty];
+  if (pile.length === 0) pile.push(...SENTENCES[settings.difficulty]);
+  return pile.splice(Math.floor(Math.random() * pile.length), 1)[0];
+}
+
+const progress = loadProgress();
+const allEntries = new Map<string, WordEntry>([...TWIN_PAIRS.flat(), ...WORDS].map((e) => [e.word, e]));
+/** Weak words are mixed with a few others so there is always enough to say. */
+const WEAK_DECK_MIN = 10;
+
+function deckFor(): WordSource {
+  if (settings.mode === 'twins') {
+    twinDeck.reset();
+    return twinDeck;
+  }
+  if (settings.mode === 'weak') {
+    const weak = Object.keys(progress.weak).flatMap((w) => allEntries.get(w) ?? []);
+    const extra = wordsForLevel(settings.difficulty)
+      .filter((e) => !weak.includes(e))
+      .sort(() => Math.random() - 0.5)
+      .slice(0, Math.max(0, WEAK_DECK_MIN - weak.length));
+    if (weak.length > 0) return new WordDeck([...weak, ...extra]);
+  }
+  return decks[settings.difficulty];
+}
+
+const isStrict = () => !settings.forgiving || settings.mode === 'twins';
+const matchMode = () => (settings.mode === 'synonym' ? 'synonym' : 'pronounce');
+
 let screen: ScreenName = 'start';
 let inputMode: InputMode = voiceSupported ? 'voice' : 'typing';
 let pauseVisible = false;
@@ -66,8 +106,12 @@ const game = new Game(
   canvas,
   {
     onStats: (s, mult) => hud.setStats(s.lives, s.score, mult, s.wave),
-    onLifeLost: (entry, left) =>
-      hud.toast(left > 0 ? `missed: ${entry.word}` : `missed: ${entry.word}. Out of lives!`, 'bad'),
+    onLifeLost: (entry, left) => {
+      if (entry && settings.mode !== 'synonym') markWeak(progress, entry.word);
+      const what = entry ? `missed: ${entry.word}` : 'The boss got away!';
+      hud.toast(left > 0 ? what : `${what} Out of lives!`, 'bad');
+    },
+    onBoss: (b) => showBoss(b),
     // The canvas banner announces the wave.
     onWave: () => hud.clearToast(),
     onFocus: (f) => hints.show(f),
@@ -75,6 +119,53 @@ const game = new Game(
   },
   sfx,
 );
+
+// ------------------------------------------------------------------ boss panel
+
+let bossText = '';
+
+function showBoss(b: { words: readonly string[]; hit: readonly boolean[] } | null): void {
+  $('#boss').hidden = !b;
+  bossText = b ? b.words.join(' ') : '';
+  $('#boss-words').replaceChildren(
+    ...(b?.words ?? []).flatMap((w, i) => {
+      const span = document.createElement('span');
+      span.textContent = w;
+      if (b?.hit[i]) span.className = 'said';
+      return [span, ' '];
+    }),
+  );
+}
+
+$('#boss-hear').hidden = !speaker.supported;
+$('#boss-hear').addEventListener('click', () => {
+  if (bossText) speaker.speak(bossText);
+});
+
+// ------------------------------------------------------------------ practice time
+
+const talk = new TalkRound(recognizer);
+talk.onFinish = (words) => {
+  if (addPractice(progress, new Date(), 0, words)) celebrateGoal();
+  saveProgress(progress);
+};
+
+function celebrateGoal(): void {
+  sfx.wave();
+  const days = streak(progress, new Date());
+  hud.toast(`Daily goal done! ${days} ${days === 1 ? 'day' : 'days'} in a row`, 'good', 4000);
+}
+
+let unsaved = 0;
+setInterval(() => {
+  const playing = screen === 'game' && game.isRunning && !game.isPaused;
+  if (!playing && !(screen === 'talk' && talk.isTalking)) return;
+  if (addPractice(progress, new Date(), 1, 0)) celebrateGoal();
+  if (++unsaved >= 5) {
+    unsaved = 0;
+    saveProgress(progress);
+  }
+}, 1000);
 
 // ------------------------------------------------------------------ navigation
 
@@ -84,6 +175,8 @@ function go(name: ScreenName): void {
 }
 
 function goStart(): void {
+  talk.cancel();
+  saveProgress(progress);
   recognizer.stop();
   game.stop();
   speaker.cancel();
@@ -92,13 +185,20 @@ function goStart(): void {
   refreshStart();
 }
 
+const MODE_HINTS = {
+  pronounce: 'Say the word shown on each alien.',
+  synonym: 'Say a word that means the same (e.g. "big" → "large"). The shown word does not count.',
+  twins: 'Two words, one different sound (week / wick). Say the marked one. Only the exact sound counts.',
+  weak: 'Words you missed before. Say each one clearly 3 times to clear it.',
+};
+
 function refreshStart(): void {
   $<HTMLInputElement>(`input[name="mode"][value="${settings.mode}"]`).checked = true;
   $<HTMLInputElement>(`input[name="difficulty"][value="${settings.difficulty}"]`).checked = true;
   $('#mode-hint').textContent =
-    settings.mode === 'pronounce'
-      ? 'Say the word shown on each alien.'
-      : 'Say a word that means the same (e.g. "big" → "large"). The shown word does not count.';
+    MODE_HINTS[settings.mode] +
+    (settings.mode === 'weak' && Object.keys(progress.weak).length === 0 ? ' You have none yet, so you will get normal words.' : '');
+  renderToday(progress, new Date());
   $('#start-high').textContent = String(getHighScore(settings.mode, settings.difficulty));
   const sound = $('#btn-sound');
   sound.textContent = `Sound: ${settings.sound ? 'on' : 'off'}`;
@@ -177,8 +277,14 @@ function beginGame(mode: InputMode): void {
     recognizer.stop();
   }
   game.start(
-    { mode: settings.mode, difficulty: settings.difficulty, reducedMotion: reducedMotion?.matches ?? false },
-    decks[settings.difficulty],
+    {
+      mode: matchMode(),
+      difficulty: settings.difficulty,
+      twins: settings.mode === 'twins',
+      nextSentence,
+      reducedMotion: reducedMotion?.matches ?? false,
+    },
+    deckFor(),
   );
   updateMicIndicators();
   if (mode === 'typing') requestAnimationFrame(() => typeInput.focus({ preventScroll: true }));
@@ -196,6 +302,14 @@ function handleGameResult(r: RecognizerResult): void {
     heardByKey.set(r.key, heard);
   }
   clearTimeout(heard.timer);
+  if (game.isBossTime) {
+    // Reading a sentence: every new word counts, and nothing is ever "wrong".
+    const hits = game.submitBoss(r.alternatives);
+    if (hits > 0) heard.kills += hits;
+    lastKillAt = performance.now();
+    if (r.isFinal) heardByKey.delete(r.key);
+    return;
+  }
   // Interim results are checked too, so a kill lands as soon as the word is heard.
   tryMatch(heard, r.alternatives, r.isFinal ? SOUND_MATCH_FINAL : SOUND_MATCH_INTERIM);
 
@@ -207,6 +321,10 @@ function handleGameResult(r: RecognizerResult): void {
   heardByKey.delete(r.key);
   if (heard.kills === 0 && tokenize(text).length > 0 && performance.now() - lastKillAt > LATE_REPEAT_MS) {
     const now = performance.now();
+    if (settings.mode === 'twins') {
+      twinMissed(heard, r.alternatives);
+      return;
+    }
     const id = settings.forgiving ? game.nearMiss(r.alternatives, SOUND_MATCH_RETRY) : null;
     if (id !== null && id === nearly.id && now - nearly.at < RETRY_MS) {
       // Same alien, second honest try: the recogniser is the problem, not the player.
@@ -217,16 +335,52 @@ function handleGameResult(r: RecognizerResult): void {
     if (id !== null) nearly = { id, at: now };
     game.registerWrong();
     sfx.wrong();
-    hud.toast(id !== null ? `so close! heard '${text}', say it again` : `no match: heard '${text}'`, 'bad');
+    const aim = id !== null ? game.entryOf(id) : game.target?.entry;
+    // With several aliens up and no near match, any tip would be a guess.
+    if (aim && settings.mode !== 'synonym' && (id !== null || game.alienCount === 1)) hud.coach(coach(text, aim), false);
+    else hud.toast(id !== null ? `so close! heard '${text}', say it again` : `no match: heard '${text}'`, 'bad');
   }
 }
 
+/** The marked twin was not hit: explain the sound, and be kinder on the next try. */
+function twinMissed(heard: Heard, alternatives: string[]): void {
+  const target = game.target;
+  if (!target) return;
+  if (nearly.id === target.id && game.submitTwin(alternatives, heard.consumed, true).length > 0) {
+    creditKill(target.entry, false);
+    lastKillAt = performance.now();
+    return;
+  }
+  nearly = { id: target.id, at: performance.now() };
+  markWeak(progress, target.entry.word);
+  game.registerWrong();
+  sfx.wrong();
+  hud.coach(coach(alternatives[0], target.entry), false);
+}
+
+/** `clear` means the word itself was heard, not just something close to it. */
+function creditKill(entry: WordEntry | undefined, clear: boolean): void {
+  addPractice(progress, new Date(), 0, 1);
+  if (!entry || !clear || settings.mode === 'synonym') return;
+  if (markClear(progress, entry.word)) hud.toast(`“${entry.word}” learned! Off your weak list.`, 'good', 3000);
+}
+
 function tryMatch(heard: Heard, alternatives: string[], minScore: number): void {
-  if (!game.isAcceptingInput) return;
-  let hits = game.submit(alternatives, heard.consumed).length;
+  if (!game.isAcceptingInput || game.isBossTime) return;
+  const exact =
+    settings.mode === 'twins'
+      ? game.submitTwin(alternatives, heard.consumed, false)
+      : game.submit(alternatives, heard.consumed);
+  for (const m of exact) creditKill(game.entryOf(m.id), true);
+  let hits = exact.length;
   // One spoken word may only cause one sound-alike kill, however often its text is revised.
-  if (hits === 0 && settings.forgiving && heard.kills < tokenize(alternatives[0]).length) {
-    hits = game.submitSoundAlike(alternatives, heard.consumed, minScore).length;
+  if (hits === 0 && !isStrict() && heard.kills < tokenize(alternatives[0]).length) {
+    for (const m of game.submitSoundAlike(alternatives, heard.consumed, minScore)) {
+      hits += 1;
+      const entry = game.entryOf(m.id);
+      creditKill(entry, false);
+      if (entry && settings.mode !== 'synonym') hud.coach(coach(m.token, entry), true, 2400);
+    }
   }
   if (hits > 0) {
     heard.kills += hits;
@@ -278,6 +432,7 @@ function switchToTyping(): void {
 }
 
 function finishGame(): void {
+  saveProgress(progress);
   recognizer.stop();
   speaker.cancel();
   typeInput.blur();
@@ -295,6 +450,7 @@ function finishGame(): void {
     canSpeak: speaker.supported,
     onHear: (word) => speaker.speak(word),
   });
+  $('#btn-practise').hidden = Object.keys(progress.weak).length === 0;
   go('over');
 }
 
@@ -316,6 +472,7 @@ function updateMicIndicators(): void {
 
 recognizer.onStatus = (status) => {
   updateMicIndicators();
+  talk.status(status);
   if (screen === 'mic' && status === 'listening' && $('#mic-error').hidden) {
     $('#btn-mic-anyway').hidden = false;
   }
@@ -328,6 +485,7 @@ recognizer.onVoice = (speaking) => {
 
 recognizer.onResult = (r) => {
   if (screen === 'mic') handleMicCheckResult(r);
+  else if (screen === 'talk') talk.result(r);
   else if (screen === 'game' && inputMode === 'voice') handleGameResult(r);
 };
 
@@ -343,7 +501,7 @@ recognizer.onError = (e) => {
     if (e.fatal) pauseGame(message);
     else if (e.kind === 'no-speech') hud.setHeard('no speech detected, still listening…');
     else hud.toast(message, 'info', 2600);
-  }
+  } else if (screen === 'talk') talk.error(e, message);
   updateMicIndicators();
 };
 
@@ -363,7 +521,7 @@ speaker.onChange = (speaking) => {
 
 for (const input of document.querySelectorAll<HTMLInputElement>('input[name="mode"]')) {
   input.addEventListener('change', () => {
-    settings.mode = input.value === 'synonym' ? 'synonym' : 'pronounce';
+    settings.mode = PLAY_MODES.find((m) => m === input.value) ?? 'pronounce';
     saveSettings(settings);
     refreshStart();
   });
@@ -406,6 +564,19 @@ $('#btn-start').addEventListener('click', () => {
   else openMicCheck();
 });
 
+$('#btn-talk').addEventListener('click', () => {
+  go('talk');
+  talk.open();
+});
+$('#btn-talk-back').addEventListener('click', goStart);
+
+$('#btn-practise').addEventListener('click', () => {
+  settings.mode = 'weak';
+  saveSettings(settings);
+  sfx.unlock();
+  beginGame(inputMode);
+});
+
 $('#btn-mic-retry').addEventListener('click', () => {
   hideMicError();
   recognizer.resetError();
@@ -443,7 +614,14 @@ typeForm.addEventListener('submit', (e) => {
   typeInput.value = '';
   if (!text || !game.isAcceptingInput) return;
   hud.setHeard(text);
-  if (game.submit([text]).length === 0) {
+  if (game.isBossTime) {
+    if (game.submitBoss([text]) === 0) sfx.wrong();
+    return;
+  }
+  const typed = game.submit([text]);
+  // Typing shows spelling, not pronunciation, so it never clears a weak word.
+  for (const m of typed) creditKill(game.entryOf(m.id), false);
+  if (typed.length === 0) {
     game.registerWrong();
     sfx.wrong();
     hud.toast(`not recognised: '${text}'`, 'bad');
@@ -472,6 +650,8 @@ document.addEventListener('keydown', (e) => {
 // Pause the game and the microphone while the tab is hidden; resume on return.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    if (talk.isTalking) talk.open();
+    saveProgress(progress);
     speaker.cancel();
     micWasOnWhenHidden = recognizer.isWanted;
     recognizer.stop();
@@ -534,6 +714,7 @@ startAttract($<HTMLCanvasElement>('#bg-canvas'), () => screen !== 'game', reduce
 if (!voiceSupported) {
   $('#unsupported').hidden = false;
   $('#btn-start').textContent = 'Start (typing mode)';
+  $<HTMLButtonElement>('#btn-talk').disabled = true;
 }
 refreshStart();
 go('start');

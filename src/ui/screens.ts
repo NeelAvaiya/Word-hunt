@@ -2,9 +2,9 @@
 import type { WordEntry } from '../data/words';
 import { $, el } from './dom';
 
-export type ScreenName = 'start' | 'mic' | 'game' | 'over';
+export type ScreenName = 'start' | 'mic' | 'game' | 'over' | 'talk';
 
-const SCREENS: ScreenName[] = ['start', 'mic', 'game', 'over'];
+const SCREENS: ScreenName[] = ['start', 'mic', 'game', 'over', 'talk'];
 
 export function showScreen(name: ScreenName): void {
   for (const s of SCREENS) {
@@ -58,8 +58,13 @@ export function renderGameOver(info: GameOverInfo): void {
           el('span', { className: 'missed-level', text: w.level }),
         ]),
         el('p', { className: 'missed-meaning', text: w.meaning }),
-        el('p', { className: 'missed-syn' }, [el('span', { text: 'synonyms: ' }), w.synonyms.join(', ')]),
       ];
+      if (w.synonyms.length) {
+        children.push(el('p', { className: 'missed-syn' }, [el('span', { text: 'synonyms: ' }), w.synonyms.join(', ')]));
+      }
+      if (w.twin) {
+        children.push(el('p', { className: 'missed-syn' }, [el('span', { text: `not “${w.twin.word}”: ` }), w.twin.tip]));
+      }
       if (w.homophones.length) {
         children.push(el('p', { className: 'missed-syn' }, [el('span', { text: 'sounds like: ' }), w.homophones.join(', ')]));
       }

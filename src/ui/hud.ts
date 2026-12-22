@@ -53,12 +53,20 @@ export class Hud {
     this.heard.textContent = text ? `heard: ${text}` : 'heard: …';
   }
 
-  toast(message: string, kind: 'info' | 'bad' | 'good' = 'info', ms = 2200): void {
+  toast(message: string, kind: 'info' | 'bad' | 'good' | 'coach' = 'info', ms = 2200): void {
     this.toastEl.textContent = message;
     this.toastEl.dataset.kind = kind;
     this.toastEl.classList.add('show');
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toastEl.classList.remove('show'), ms);
+  }
+
+  /** What was heard, and how to fix it. */
+  coach(note: { heard: string; tip: string }, hit: boolean, ms = 3400): void {
+    this.toast('', 'coach', ms);
+    const top = document.createElement('small');
+    top.textContent = hit ? `Hit! But I heard “${note.heard}”` : `I heard “${note.heard}”`;
+    this.toastEl.replaceChildren(top, note.tip);
   }
 
   clearToast(): void {

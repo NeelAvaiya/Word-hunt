@@ -1,11 +1,18 @@
 export type Level = 'easy' | 'medium' | 'hard';
 
+export interface Twin {
+  word: string;
+  /** How to make this entry's sound rather than its twin's. */
+  tip: string;
+}
+
 export type WordEntry = {
   word: string;
   level: Level;
   synonyms: string[]; // accepted answers in Synonym mode
   homophones: string[]; // also accepted in Pronounce mode
   meaning: string; // short definition for the review screen
+  twin?: Twin; // the look-alike sound it is paired with in Sound Twins
 };
 
 type Row = [word: string, synonyms: string[], meaning: string, homophones?: string[]];

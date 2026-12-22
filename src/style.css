@@ -632,6 +632,189 @@ button.mic {
   letter-spacing: 0.14em;
 }
 
+/* Sentence boss */
+.boss {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  transform: translateX(-50%);
+  width: min(94%, 620px);
+  padding: 10px 14px 12px;
+  text-align: center;
+  background: rgba(4, 12, 20, 0.92);
+  border: 2px solid var(--danger);
+  border-radius: 4px;
+}
+
+.boss[hidden] {
+  display: none;
+}
+
+.boss-title {
+  margin: 0;
+  color: var(--hot);
+  font-weight: 700;
+}
+
+.boss-words {
+  margin: 4px 0 10px;
+  font-size: clamp(1.25rem, 5.6vw, 1.9rem);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--bright);
+}
+
+.boss-words .said {
+  color: var(--green);
+  opacity: 0.55;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+.toast[data-kind='coach'] {
+  /* Over the ship, where no word is ever shown. */
+  top: auto;
+  bottom: 6px;
+  border-color: var(--hot);
+  width: min(100% - 20px, 460px);
+  font-size: 1.05rem;
+}
+
+.toast small {
+  display: block;
+  color: var(--hot);
+  font-size: 0.85rem;
+}
+
+/* ---------------------------------------------------------------- daily goal */
+
+.seg.two label {
+  flex: 1 1 calc(50% - 4px);
+  min-width: 0;
+}
+
+.seg.two span {
+  gap: 6px;
+  padding: 0 6px;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  font-size: clamp(0.82rem, 3.7vw, 1rem);
+}
+
+.seg.two b {
+  color: var(--hot);
+}
+
+.seg.two input:checked + span b {
+  color: inherit;
+}
+
+.today h2,
+.talk-card h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.today-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.today-head p {
+  margin: 0;
+}
+
+#streak-count {
+  font-size: 1.5rem;
+  color: var(--hot);
+}
+
+.goal {
+  height: 12px;
+  margin: 8px 0 4px;
+  background: #0a1a26;
+  border: 1px solid var(--dim);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.goal span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--green);
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+}
+
+.week-day {
+  text-align: center;
+  color: var(--mid);
+}
+
+.track {
+  height: 48px;
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--dim);
+}
+
+.bar {
+  width: 100%;
+  background: #3f6f80;
+  border-radius: 2px 2px 0 0;
+}
+
+.bar.met {
+  background: var(--green);
+}
+
+.talk-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.talk-card button {
+  flex: none;
+}
+
+.talk-card p {
+  margin: 2px 0 0;
+}
+
+.talk-topic {
+  font-size: 1.35rem;
+  line-height: 1.3;
+  color: var(--bright);
+  font-weight: 700;
+}
+
+.talk-live b {
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.talk-text {
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 10px 12px;
+  background: #050f18;
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+}
+
+#talk-fillers {
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
 /* ---------------------------------------------------------------- game over */
 
 .new-high {
@@ -800,5 +983,23 @@ button.mic {
   }
   .heard {
     margin: 0;
+  }
+}
+
+/* Short screens: the boss panel sits beside the timer bar instead of under it. */
+@media (max-height: 460px) {
+  .boss {
+    top: 42%;
+    padding: 4px 12px 6px;
+  }
+  .boss-title {
+    display: none;
+  }
+  .boss-words {
+    margin: 0 0 4px;
+    font-size: 1.2rem;
+  }
+  .boss button {
+    min-height: 36px;
   }
 }
