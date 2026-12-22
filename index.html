@@ -75,8 +75,8 @@
               <li>Alien ships carrying English words fly down toward your ship.</li>
               <li><b>Pronounce mode:</b> say the word on the alien. <b>Synonym mode:</b> say a word with the same meaning (the shown word itself does not count).</li>
               <li>You do not need to aim. Any alien whose word you say gets hit.</li>
-              <li>If an alien reaches your ship you lose a life. You have 3 lives.</li>
-              <li>In Synonym mode, a corner panel helps you: first letters at once, full answers as the alien gets closer. Tap a masked answer to see it early, or tap an answer to hear it.</li>
+              <li>If an alien reaches your ship you lose a life. You have 5 lives.</li>
+              <li>In Synonym mode, a corner panel gives clues with missing letters, like <b>s_m_le</b> for “simple”. Tap a clue to open it, and tap it again to hear it. Tick <b>Full words</b> to see every answer at once.</li>
               <li>Golden aliens give triple points and repair a life. Every 6 kills in a row sets off an <b>Echo Blast</b> that throws all aliens back.</li>
               <li>Kill aliens in a row without losing a life to raise your combo up to x5. Every 10 kills starts a faster wave.</li>
               <li>Being missed? Set <b>Your accent</b> under Voice, and use <b>Forgiving</b>.</li>
@@ -122,7 +122,7 @@
       <!-- GAME -->
       <section id="screen-game" class="screen game" hidden aria-label="Game">
         <header class="hud">
-          <span id="hud-lives" class="lives" role="img" aria-label="3 of 3 lives left"></span>
+          <span id="hud-lives" class="lives" role="img" aria-label="5 of 5 lives left"></span>
           <span class="stat"><small>score</small> <b id="hud-score">0</b></span>
           <span class="stat"><small>combo</small> <b id="hud-combo">x1</b></span>
           <span class="stat"><small>wave</small> <b id="hud-wave">1</b></span>
@@ -135,7 +135,11 @@
         </header>
         <div class="stage">
           <canvas id="game-canvas" aria-label="Game area. Aliens with words descend toward your ship."></canvas>
-          <div id="hints" class="hints" hidden></div>
+          <div id="hints" class="hints" hidden>
+            <p class="hints-title">Say for <b id="hints-for"></b></p>
+            <div id="hints-words" class="hints-words"></div>
+            <label class="hints-full"><input id="hints-full" type="checkbox" /> Full words</label>
+          </div>
           <div id="hud-toast" class="toast" role="status" aria-live="polite"></div>
         </div>
         <footer class="hud-bottom">

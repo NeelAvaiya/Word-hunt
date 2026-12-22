@@ -36,7 +36,11 @@ const speaker = new Speaker();
 const recognizer = new Recognizer();
 recognizer.lang = settings.accent;
 const hud = new Hud();
-const hints = new Hints(speaker.supported);
+const hints = new Hints(speaker.supported, settings.fullHints);
+hints.onFullWords = (on) => {
+  settings.fullHints = on;
+  saveSettings(settings);
+};
 hints.onHear = (word) => speaker.speak(word);
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 

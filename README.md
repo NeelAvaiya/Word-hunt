@@ -5,10 +5,10 @@ English words fly toward your ship; say a word out loud to destroy its alien.
 
 - **Pronounce mode**: say the word shown on the alien (homophones such as "write" for "right" count).
 - **Synonym mode**: say a word with the same meaning ("big" → "large"). The shown word does not count.
-- Easy / Medium / Hard word lists (50 words each), 3 lives, combo multiplier up to x5, a new wave every 10 kills.
+- Easy / Medium / Hard word lists (50 words each), 5 lives, combo multiplier up to x5, a new wave every 10 kills.
 - **Forgiving listening**: words that sound almost the same as one on screen also count ("pig" for "big").
   Switch to **Strict** for exact words only. Pick your accent: Indian, American, British or Australian.
-- **Synonym helper**: a corner panel shows first letters, then full answers as the alien gets closer. Tap to hear them.
+- **Synonym helper**: a corner panel gives clues with missing letters (`s_m_le`). Tap one to open it, or tick **Full words** to always see the answers.
 - **Golden aliens** give triple points and repair a life; 6 kills in a row set off an **Echo Blast**.
 - Tap the speaker icon on an alien to hear the word; the game slows down while it plays.
 - **Typing mode** for browsers without speech recognition, or if you deny the microphone.

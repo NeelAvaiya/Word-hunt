@@ -3,7 +3,7 @@ import type { Level, WordEntry } from '../data/words';
 
 export type Difficulty = Level;
 
-export const MAX_LIVES = 3;
+export const MAX_LIVES = 5;
 export const KILLS_PER_WAVE = 10;
 export const MAX_MULTIPLIER = 5;
 /** Consecutive kills needed to raise the multiplier by one step. */

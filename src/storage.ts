@@ -11,6 +11,8 @@ export interface Settings {
   accent: Accent;
   /** Also accept words that only sound like the answer. */
   forgiving: boolean;
+  /** Synonym helper shows whole answers instead of clues with missing letters. */
+  fullHints: boolean;
 }
 
 export const ACCENTS = ['en-IN', 'en-US', 'en-GB', 'en-AU'] as const;
@@ -55,6 +57,7 @@ export function loadSettings(): Settings {
     sound: typeof s.sound === 'boolean' ? s.sound : true,
     accent: ACCENTS.find((a) => a === s.accent) ?? defaultAccent(),
     forgiving: typeof s.forgiving === 'boolean' ? s.forgiving : true,
+    fullHints: s.fullHints === true,
   };
 }
 

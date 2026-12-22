@@ -35,24 +35,23 @@ function seeded(seed: number): () => number {
 }
 
 describe('lives', () => {
-  it('starts with 3 lives', () => {
+  it('starts with 5 lives', () => {
     expect(createScoreState().lives).toBe(MAX_LIVES);
-    expect(MAX_LIVES).toBe(3);
+    expect(MAX_LIVES).toBe(5);
   });
 
   it('loses one life when an alien reaches the ship and records the word', () => {
     const s = createScoreState();
     const r = registerMiss(s, word('cat'));
-    expect(r).toEqual({ livesLeft: 2, gameOver: false });
+    expect(r).toEqual({ livesLeft: MAX_LIVES - 1, gameOver: false });
     expect(s.missed.map((m) => m.word)).toEqual(['cat']);
   });
 
   it('ends the game at 0 lives', () => {
     const s = createScoreState();
-    registerMiss(s, word('a'));
-    registerMiss(s, word('b'));
+    for (let i = 1; i < MAX_LIVES; i++) registerMiss(s, word(`w${i}`));
     expect(s.gameOver).toBe(false);
-    const r = registerMiss(s, word('c'));
+    const r = registerMiss(s, word('last'));
     expect(r.gameOver).toBe(true);
     expect(s.lives).toBe(0);
     expect(s.gameOver).toBe(true);
@@ -60,10 +59,10 @@ describe('lives', () => {
 
   it('ignores further events after game over', () => {
     const s = createScoreState();
-    for (const w of ['a', 'b', 'c']) registerMiss(s, word(w));
-    registerMiss(s, word('d'));
+    for (let i = 0; i < MAX_LIVES; i++) registerMiss(s, word(`w${i}`));
+    registerMiss(s, word('extra'));
     expect(s.lives).toBe(0);
-    expect(s.missed).toHaveLength(3);
+    expect(s.missed).toHaveLength(MAX_LIVES);
     expect(registerKill(s, word('e')).points).toBe(0);
     expect(s.score).toBe(0);
   });

@@ -570,6 +570,28 @@ button.mic {
   gap: 5px;
 }
 
+.hints-words {
+  display: grid;
+  gap: 5px;
+}
+
+.hints-full {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 0.85rem;
+  color: var(--bright);
+  cursor: pointer;
+}
+
+.hints-full input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--hot);
+}
+
 .hints[hidden] {
   display: none;
 }
@@ -605,9 +627,9 @@ button.mic {
 }
 
 .hint-word.masked {
-  color: var(--mid);
-  border-color: var(--dim);
-  letter-spacing: 0.06em;
+  color: var(--bright);
+  border-color: var(--mid);
+  letter-spacing: 0.14em;
 }
 
 /* ---------------------------------------------------------------- game over */
@@ -759,11 +781,11 @@ button.mic {
     clip: rect(0 0 0 0);
   }
   .life-icon {
-    width: 16px;
-    height: 16px;
+    width: 13px;
+    height: 14px;
   }
   .lives {
-    gap: 4px;
+    gap: 2px;
   }
 }
 

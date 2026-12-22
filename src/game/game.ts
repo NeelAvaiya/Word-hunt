@@ -59,15 +59,13 @@ export interface Focus {
   entry: WordEntry;
   /** Which half of the screen the alien is in. */
   side: 'left' | 'right';
-  /** Far enough down that the player needs help. */
-  close: boolean;
 }
 
 export interface GameEvents {
   onStats(s: Readonly<ScoreState>, nextMultiplier: number): void;
   onLifeLost(entry: WordEntry, livesLeft: number): void;
   onWave(wave: number): void;
-  /** The alien closest to the ship changed, or moved far enough to change its hint. */
+  /** A different alien is now closest to the ship. */
   onFocus(f: Focus | null): void;
   onGameOver(s: Readonly<ScoreState>): void;
 }
@@ -75,8 +73,6 @@ export interface GameEvents {
 /** Time scale while a word is being played aloud. */
 const SLOW_MOTION = 0.3;
 const BANNER_SECONDS = 1.3;
-/** How far down an alien is when its full hint appears. */
-const HINT_AT = 0.3;
 const QUICK_ABOVE = 0.35;
 const BLAST_PUSH = 0.3;
 const GAME_OVER_DELAY = 1.8;
@@ -414,11 +410,10 @@ export class Game {
     if (!this.state.gameOver) {
       for (const a of this.aliens) if (a.state === 'alive' && (!f || a.yN > f.yN)) f = a;
     }
-    const close = !!f && f.yN >= HINT_AT;
-    const key = f ? `${f.id}:${close}` : '';
+    const key = f ? String(f.id) : '';
     if (key === this.focusKey) return;
     this.focusKey = key;
-    this.events.onFocus(f && { entry: f.entry, side: f.xN < 0.5 ? 'left' : 'right', close });
+    this.events.onFocus(f && { entry: f.entry, side: f.xN < 0.5 ? 'left' : 'right' });
   }
 
   private spawn(descentSeconds: number): void {
