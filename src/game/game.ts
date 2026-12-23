@@ -323,8 +323,8 @@ export class Game {
     return hits;
   }
 
-  /** Hit the marked twin after several honest tries, so a deaf recogniser never costs a life. */
-  passTwin(consumed: Set<string>): boolean {
+  /** Hit the closest alien after several honest tries, so a deaf recogniser never costs a life. */
+  passTarget(consumed: Set<string>): boolean {
     const target = this.target;
     if (!target || !this.isAcceptingInput) return false;
     this.fireAll([{ id: target.id, token: target.entry.word }], consumed);

@@ -114,6 +114,7 @@
       <!-- MIC CHECK -->
       <section id="screen-mic" class="screen" hidden aria-labelledby="mic-title">
         <div class="panel">
+          <button class="btn-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <h2 id="mic-title" tabindex="-1" data-autofocus>Microphone check</h2>
           <p>
             Echo Hunter listens to your voice. If your browser asks, choose <b>Allow</b> to let it use the
@@ -145,6 +146,7 @@
       <!-- GAME -->
       <section id="screen-game" class="screen game" hidden aria-label="Game">
         <header class="hud">
+          <button class="btn-back btn-icon" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <span id="hud-lives" class="lives" role="img" aria-label="5 of 5 lives left"></span>
           <span class="stat"><small>score</small> <b id="hud-score">0</b></span>
           <span class="stat"><small>combo</small> <b id="hud-combo">x1</b></span>
@@ -192,6 +194,7 @@
       <!-- SPEAKING ROUND -->
       <section id="screen-talk" class="screen" hidden aria-labelledby="talk-title">
         <div class="panel">
+          <button class="btn-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <h2 id="talk-title" tabindex="-1" data-autofocus>Speaking round</h2>
           <p id="talk-topic" class="talk-topic"></p>
           <p class="hint" id="talk-help"></p>
@@ -238,6 +241,7 @@
       <!-- GAME OVER -->
       <section id="screen-over" class="screen" hidden aria-labelledby="over-title">
         <div class="panel">
+          <button class="btn-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <h2 id="over-title" class="title small" tabindex="-1" data-autofocus>Game over</h2>
           <p id="over-new-high" class="new-high" hidden>New high score!</p>
           <dl class="results">
@@ -248,6 +252,11 @@
             <div><dt>Wave</dt><dd id="over-wave">1</dd></div>
             <div><dt>Best combo</dt><dd id="over-streak">0</dd></div>
           </dl>
+          <div id="misheard" hidden>
+            <h3>Words the game misheard</h3>
+            <ul id="misheard-list"></ul>
+            <button id="btn-copy-misheard" type="button">Copy list</button>
+          </div>
           <div class="actions">
             <button id="btn-again" class="btn-primary" type="button">Play again</button>
             <button id="btn-practise" type="button" hidden>Practise weak words</button>

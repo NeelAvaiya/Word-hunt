@@ -473,6 +473,30 @@ button.mic {
   justify-content: center;
 }
 
+.btn-back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.panel > .btn-back {
+  margin-bottom: 12px;
+}
+
+#misheard h3 {
+  margin: 16px 0 4px;
+}
+
+#misheard ul {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
 .pause-icon {
   width: 14px;
   height: 16px;
@@ -956,6 +980,9 @@ button.mic {
   .hud .stat small {
     font-size: 0.6rem;
   }
+  .hud .btn-icon {
+    width: 36px;
+  }
   #hud-mic-label {
     position: absolute;
     width: 1px;
@@ -1001,5 +1028,12 @@ button.mic {
   }
   .boss button {
     min-height: 36px;
+  }
+}
+
+/* Very narrow phones: the wave number gives way (a banner announces each wave). */
+@media (max-width: 374px) {
+  .hud .stat:has(#hud-wave) {
+    display: none;
   }
 }

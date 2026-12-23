@@ -120,6 +120,42 @@ const game = new Game(
   sfx,
 );
 
+// ------------------------------------------------------------------ misheard words
+
+/** After this many failed tries on one alien, forgiving mode lets the player past. */
+const STUCK_TRIES = 3;
+let stuck = { id: -1, tries: 0 };
+/** Word on the alien -> everything the browser heard instead, for this game. */
+const misheard = new Map<string, Set<string>>();
+
+function noteMisheard(entry: WordEntry | undefined, text: string): void {
+  if (!entry) return;
+  const heard = misheard.get(entry.word) ?? new Set<string>();
+  heard.add(text.toLowerCase().slice(0, 40));
+  misheard.set(entry.word, heard);
+}
+
+const misheardLines = () => [...misheard].map(([word, heard]) => `${word} → heard: ${[...heard].join(', ')}`);
+
+function renderMisheard(): void {
+  $('#misheard').hidden = misheard.size === 0;
+  $('#btn-copy-misheard').textContent = 'Copy list';
+  $('#misheard-list').replaceChildren(
+    ...misheardLines().map((line) => {
+      const li = document.createElement('li');
+      li.textContent = line;
+      return li;
+    }),
+  );
+}
+
+$('#btn-copy-misheard').addEventListener('click', () => {
+  navigator.clipboard?.writeText(misheardLines().join('\n')).then(
+    () => ($('#btn-copy-misheard').textContent = 'Copied'),
+    () => ($('#btn-copy-misheard').textContent = 'Could not copy'),
+  );
+});
+
 // ------------------------------------------------------------------ boss panel
 
 let bossText = '';
@@ -263,6 +299,8 @@ function beginGame(mode: InputMode): void {
   hidePause();
   go('game');
   resetResultTracking();
+  misheard.clear();
+  stuck = { id: -1, tries: 0 };
   hints.enabled = settings.mode === 'synonym';
   hud.setHeard('');
   hud.clearToast();
@@ -333,6 +371,18 @@ function handleGameResult(r: RecognizerResult): void {
       if (heard.kills > 0) return;
     }
     if (id !== null) nearly = { id, at: now, tries: 1 };
+    const target = game.target;
+    noteMisheard(id !== null ? game.entryOf(id) : target?.entry, text);
+    if (target && settings.forgiving && settings.mode !== 'synonym') {
+      stuck = { id: target.id, tries: stuck.id === target.id ? stuck.tries + 1 : 1 };
+      if (stuck.tries >= STUCK_TRIES && game.passTarget(heard.consumed)) {
+        markWeak(progress, target.entry.word);
+        creditKill(target.entry, false);
+        lastKillAt = now;
+        hud.toast(`Good effort! “${target.entry.word}” is saved to your weak words`, 'good', 3000);
+        return;
+      }
+    }
     game.registerWrong();
     sfx.wrong();
     const aim = id !== null ? game.entryOf(id) : game.target?.entry;
@@ -353,8 +403,9 @@ function twinMissed(heard: Heard, alternatives: string[]): void {
   if (!target) return;
   const tries = triesOn(target.id) + 1;
   nearly = { id: target.id, at: performance.now(), tries };
+  noteMisheard(target.entry, alternatives[0]);
   markWeak(progress, target.entry.word);
-  if (tries >= TWIN_TRIES && game.passTwin(heard.consumed)) {
+  if (tries >= TWIN_TRIES && game.passTarget(heard.consumed)) {
     creditKill(target.entry, false);
     lastKillAt = performance.now();
     hud.toast(`Good effort! “${target.entry.word}” is saved to your weak words`, 'good', 3000);
@@ -403,6 +454,17 @@ function tryMatch(heard: Heard, alternatives: string[], minScore: number): void 
   }
 }
 
+/** Top-left arrow: one step back. A running game is paused first, so a stray tap never ends it. */
+function goBack(): void {
+  if (screen !== 'game') goStart();
+  else if (!pauseVisible) {
+    pauseGame();
+    $('#pause-title').textContent = 'Leave this game?';
+  }
+}
+
+for (const b of document.querySelectorAll('[data-back]')) b.addEventListener('click', goBack);
+
 function pauseGame(errorMessage?: string): void {
   if (screen !== 'game' || !game.isRunning) return;
   game.pause();
@@ -410,6 +472,7 @@ function pauseGame(errorMessage?: string): void {
   speaker.cancel();
   pausedByVisibility = false;
   pauseVisible = true;
+  $('#pause-title').textContent = 'Paused';
   const err = $('#pause-error');
   err.hidden = !errorMessage;
   $('#pause-error-text').textContent = errorMessage ?? '';
@@ -465,6 +528,7 @@ function finishGame(): void {
     canSpeak: speaker.supported,
     onHear: (word) => speaker.speak(word),
   });
+  renderMisheard();
   $('#btn-practise').hidden = Object.keys(progress.weak).length === 0;
   go('over');
 }
