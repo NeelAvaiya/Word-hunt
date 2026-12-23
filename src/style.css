@@ -839,6 +839,119 @@ button.mic {
   line-height: 1.4;
 }
 
+/* ---------------------------------------------------------------- interview */
+
+.iv-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.iv-head h2 {
+  margin: 0;
+  flex: 1;
+  font-size: 1.15rem;
+}
+
+.iv-head .hint {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.captain {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.captain canvas {
+  flex: none;
+  width: 104px;
+  height: 104px;
+  /* Fade the glow out before it reaches the edge of the square. */
+  -webkit-mask-image: radial-gradient(circle, #000 55%, transparent 70%);
+  mask-image: radial-gradient(circle, #000 55%, transparent 70%);
+}
+
+.captain-line {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--bright);
+}
+
+.results .wide {
+  grid-column: 1 / -1;
+}
+
+#iv-fillers {
+  font-size: 1rem;
+}
+
+#iv-report h3 {
+  margin: 14px 0 6px;
+}
+
+.iv-hints,
+.iv-points,
+.iv-summary {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.iv-hints li,
+.iv-points li {
+  padding: 8px 10px;
+  background: #0a1a26;
+  border-left: 3px solid var(--dim);
+}
+
+.iv-hints b {
+  color: var(--hot);
+}
+
+.iv-points .got {
+  border-color: var(--green);
+}
+
+.iv-points .got b::before {
+  content: '✓ ';
+  color: var(--green);
+}
+
+.iv-points .lost {
+  border-color: var(--hot);
+}
+
+.iv-points .lost b::before {
+  content: 'Missed: ';
+  color: var(--hot);
+}
+
+.iv-points span {
+  display: block;
+}
+
+.iv-summary li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.iv-total {
+  margin: 0;
+}
+
+.iv-total b {
+  font-size: 3rem;
+  color: var(--hot);
+}
+
 /* ---------------------------------------------------------------- game over */
 
 .new-high {

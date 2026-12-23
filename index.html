@@ -71,6 +71,14 @@
             <button id="btn-talk" type="button">Open</button>
           </section>
 
+          <section class="field talk-card" aria-labelledby="iv-card-title">
+            <div>
+              <h2 id="iv-card-title">Interview mission</h2>
+              <p class="hint">The alien captain asks 3 interview questions. Answer aloud and see what you missed.</p>
+            </div>
+            <button id="btn-interview" type="button">Open</button>
+          </section>
+
           <fieldset class="field" id="voice-settings">
             <legend>Voice</legend>
             <label class="select-row">
@@ -97,6 +105,7 @@
               <li><b>Sound twins:</b> two words that differ by one sound, like sheep and ship. Say the marked one. If you sound closer to the other one, a coach tells you how to fix it. After 3 tries you move on and the word is saved to your weak words.</li>
               <li><b>Weak words:</b> the words you missed come back until you say each one clearly 3 times.</li>
               <li><b>Sentence boss:</b> after every wave, read a whole sentence aloud before its timer runs out.</li>
+              <li><b>Interview mission:</b> answer 3 questions aloud. You see your speed, filler words and the key points you missed.</li>
               <li>You do not need to aim. Any alien whose word you say gets hit.</li>
               <li>If an alien reaches your ship you lose a life. You have 5 lives.</li>
               <li>In Synonym mode, a corner panel gives clues with missing letters, like <b>s_m_le</b> for “simple”. Tap a clue to open it, and tap it again to hear it. Tick <b>Full words</b> to see every answer at once.</li>
@@ -189,6 +198,62 @@
             <button type="submit" class="btn-primary">Fire</button>
           </form>
         </footer>
+      </section>
+
+      <!-- INTERVIEW MISSION -->
+      <section id="screen-interview" class="screen" hidden aria-labelledby="iv-title">
+        <div class="panel">
+          <div class="iv-head">
+            <button class="btn-back" type="button" data-back aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <h2 id="iv-title" tabindex="-1" data-autofocus>Interview mission</h2>
+            <span id="iv-progress" class="hint"></span>
+          </div>
+          <div class="captain">
+            <canvas id="iv-captain" aria-hidden="true"></canvas>
+            <p id="iv-line" class="captain-line" aria-live="polite"></p>
+          </div>
+          <div id="iv-error" class="notice bad" role="alert" hidden></div>
+          <fieldset id="iv-intro" class="field">
+            <legend>Questions</legend>
+            <div class="seg">
+              <label><input type="radio" name="track" value="general" checked /><span>General</span></label>
+              <label><input type="radio" name="track" value="frontend" /><span>React</span></label>
+            </div>
+            <p class="hint">You get up to 60 seconds for each answer.</p>
+          </fieldset>
+          <div id="iv-ask" hidden>
+            <div class="actions">
+              <button id="btn-iv-hear" type="button">Hear again</button>
+              <button id="btn-iv-hints" type="button" aria-expanded="false" aria-controls="iv-hints">Show hints</button>
+            </div>
+            <ul id="iv-hints" class="iv-hints" hidden></ul>
+          </div>
+          <div class="talk-live" id="iv-live" hidden>
+            <span class="mic" id="iv-mic" data-status="off"><span class="mic-dot"></span><b id="iv-time">60</b></span>
+            <div class="goal"><span id="iv-fill"></span></div>
+          </div>
+          <div id="iv-report" hidden>
+            <dl class="results">
+              <div><dt>Score</dt><dd id="iv-score"></dd></div>
+              <div><dt>Words a minute</dt><dd id="iv-wpm"></dd></div>
+              <div class="wide"><dt>Filler words</dt><dd id="iv-fillers"></dd></div>
+            </dl>
+            <h3>Key points</h3>
+            <ul id="iv-points" class="iv-points"></ul>
+            <p id="iv-advice"></p>
+            <h3>What I heard</h3>
+          </div>
+          <p id="iv-text" class="talk-text" hidden></p>
+          <div id="iv-done" hidden>
+            <p class="iv-total"><b id="iv-total"></b> out of 100</p>
+            <ol id="iv-summary" class="iv-summary"></ol>
+            <p class="hint">Scores look for key words, not meaning. Use them for practice, not as a real interview result.</p>
+          </div>
+          <div class="actions">
+            <button id="btn-iv-main" class="btn-primary" type="button">Start mission</button>
+            <button id="btn-iv-retry" type="button" hidden>Answer again</button>
+          </div>
+        </div>
       </section>
 
       <!-- SPEAKING ROUND -->

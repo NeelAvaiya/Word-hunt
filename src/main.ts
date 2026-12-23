@@ -21,6 +21,7 @@ import { $ } from './ui/dom';
 import { Hints } from './ui/hints';
 import { Hud } from './ui/hud';
 import { renderGameOver, setPauseVisible, showScreen, type ScreenName } from './ui/screens';
+import { InterviewMission } from './ui/interview';
 import { TalkRound } from './ui/talk';
 import { renderToday } from './ui/today';
 
@@ -181,7 +182,8 @@ $('#boss-hear').addEventListener('click', () => {
 // ------------------------------------------------------------------ practice time
 
 const talk = new TalkRound(recognizer);
-talk.onFinish = (words) => {
+const interview = new InterviewMission(recognizer, speaker, reducedMotion?.matches ?? false);
+talk.onFinish = interview.onFinish = (words) => {
   if (addPractice(progress, new Date(), 0, words)) celebrateGoal();
   saveProgress(progress);
 };
@@ -195,7 +197,7 @@ function celebrateGoal(): void {
 let unsaved = 0;
 setInterval(() => {
   const playing = screen === 'game' && game.isRunning && !game.isPaused;
-  if (!playing && !(screen === 'talk' && talk.isTalking)) return;
+  if (!playing && !(screen === 'talk' && talk.isTalking) && !(screen === 'interview' && interview.isTalking)) return;
   if (addPractice(progress, new Date(), 1, 0)) celebrateGoal();
   if (++unsaved >= 5) {
     unsaved = 0;
@@ -212,6 +214,7 @@ function go(name: ScreenName): void {
 
 function goStart(): void {
   talk.cancel();
+  interview.close();
   saveProgress(progress);
   recognizer.stop();
   game.stop();
@@ -552,6 +555,7 @@ function updateMicIndicators(): void {
 recognizer.onStatus = (status) => {
   updateMicIndicators();
   talk.status(status);
+  interview.status(status);
   if (screen === 'mic' && status === 'listening' && $('#mic-error').hidden) {
     $('#btn-mic-anyway').hidden = false;
   }
@@ -565,6 +569,7 @@ recognizer.onVoice = (speaking) => {
 recognizer.onResult = (r) => {
   if (screen === 'mic') handleMicCheckResult(r);
   else if (screen === 'talk') talk.result(r);
+  else if (screen === 'interview') interview.result(r);
   else if (screen === 'game' && inputMode === 'voice') handleGameResult(r);
 };
 
@@ -581,6 +586,7 @@ recognizer.onError = (e) => {
     else if (e.kind === 'no-speech') hud.setHeard('no speech detected, still listening…');
     else hud.toast(message, 'info', 2600);
   } else if (screen === 'talk') talk.error(e, message);
+  else if (screen === 'interview') interview.error(e, message);
   updateMicIndicators();
 };
 
@@ -646,6 +652,11 @@ $('#btn-start').addEventListener('click', () => {
 $('#btn-talk').addEventListener('click', () => {
   go('talk');
   talk.open();
+});
+$('#btn-interview').addEventListener('click', () => {
+  speaker.unlock();
+  go('interview');
+  interview.open();
 });
 $('#btn-talk-back').addEventListener('click', goStart);
 
@@ -730,6 +741,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (talk.isTalking) talk.open();
+    interview.interrupt();
     saveProgress(progress);
     speaker.cancel();
     micWasOnWhenHidden = recognizer.isWanted;
@@ -794,6 +806,7 @@ if (!voiceSupported) {
   $('#unsupported').hidden = false;
   $('#btn-start').textContent = 'Start (typing mode)';
   $<HTMLButtonElement>('#btn-talk').disabled = true;
+  $<HTMLButtonElement>('#btn-interview').disabled = true;
 }
 refreshStart();
 go('start');

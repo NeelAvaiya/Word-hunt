@@ -2,9 +2,9 @@
 import type { WordEntry } from '../data/words';
 import { $, el } from './dom';
 
-export type ScreenName = 'start' | 'mic' | 'game' | 'over' | 'talk';
+export type ScreenName = 'start' | 'mic' | 'game' | 'over' | 'talk' | 'interview';
 
-const SCREENS: ScreenName[] = ['start', 'mic', 'game', 'over', 'talk'];
+const SCREENS: ScreenName[] = ['start', 'mic', 'game', 'over', 'talk', 'interview'];
 
 export function showScreen(name: ScreenName): void {
   for (const s of SCREENS) {
