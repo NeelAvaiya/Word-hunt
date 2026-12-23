@@ -1033,6 +1033,12 @@ button.mic {
 
 /* Very narrow phones: the wave number gives way (a banner announces each wave). */
 @media (max-width: 374px) {
+  .hud {
+    gap: 3px;
+  }
+  #hud-mic {
+    padding: 0 10px;
+  }
   .hud .stat:has(#hud-wave) {
     display: none;
   }
