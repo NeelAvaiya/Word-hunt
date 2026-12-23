@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { MISHEARD } from '../data/misheard';
 import { WORDS } from '../data/words';
 import { guessAccent } from '../storage';
-import { findMatches, findSoundMatch, normalizeAnswer, SOUND_MATCH_INTERIM, type MatchTarget } from './matcher';
+import { findMatches, findSoundMatch, isAccepted, normalizeAnswer, SOUND_MATCH_INTERIM, type MatchTarget } from './matcher';
 import { soundSimilarity } from './phonetic';
 
 const on = (...words: string[]): MatchTarget[] =>
@@ -28,8 +29,9 @@ describe('sound matching', () => {
     expect(heard('pig', 'sad', 'big', 'home')).toBe(2);
   });
 
-  it('does nothing when two aliens are equally close', () => {
-    expect(heard('sod', 'sad', 'sad')).toBeNull();
+  it('on an exact tie, waits while text is changing, then hits the alien nearest the ship', () => {
+    expect(findSoundMatch(['said'], on('sad', 'sad'), 'pronounce', new Set(), SOUND_MATCH_INTERIM)).toBeNull();
+    expect(heard('said', 'sad', 'sad')).toBe(1);
   });
 
   it.each([
@@ -59,7 +61,8 @@ describe('sound matching', () => {
   });
 
   it('ignores filler words inside a phrase', () => {
-    expect(heard('hello and goodbye', 'end')).toBeNull();
+    expect(heard('hello and goodbye', 'big')).toBeNull();
+    expect(heard('the she of it', 'whole')).toBeNull();
   });
 
   it('never lets a misheard spelling beat the real word on screen', () => {
@@ -95,6 +98,37 @@ describe('sound matching', () => {
   it('is symmetric and bounded', () => {
     expect(soundSimilarity('big', 'pig')).toBeCloseTo(soundSimilarity('pig', 'big'));
     expect(soundSimilarity('big', 'environment')).toBe(0);
+  });
+});
+
+describe('words joined into one phrase', () => {
+  const others = (w: string, m: string) =>
+    WORDS.filter(
+      (c) => c.word !== w && c.level === 'easy' && !isAccepted(m, c, 'pronounce') && !MISHEARD.get(c.word)?.has(m),
+    ).slice(0, 3);
+
+  it('hears "and" as END after, before and between other words', () => {
+    const screen = on('end', 'cold', 'old', 'pain');
+    for (const h of ['cold and', 'and pain', 'old and pain', 'and']) {
+      expect(findSoundMatch([h], screen, 'pronounce', new Set(['cold', 'old', 'pain']))?.id, h).toBe(1);
+    }
+  });
+
+  it('hears every known mishearing in the middle of a phrase', () => {
+    for (const entry of WORDS) {
+      for (const m of MISHEARD.get(entry.word) ?? []) {
+        const [a, b] = others(entry.word, m);
+        const targets = [entry, a, b].map((e, i) => ({ id: i + 1, entry: e }));
+        const said = new Set([a, b].flatMap((e) => [e.word, ...e.homophones]));
+        expect(findSoundMatch([`${a.word} ${m} ${b.word}`], targets, 'pronounce', said)?.id, `${entry.word} <- ${m}`).toBe(1);
+      }
+    }
+  });
+
+  it('always hits something when two aliens share a mishearing', () => {
+    expect(heard('gold', 'cold', 'old')).not.toBeNull();
+    expect(heard('what', 'hot', 'wet')).not.toBeNull();
+    expect(heard('saw', 'sew', 'sword')).not.toBeNull();
   });
 });
 

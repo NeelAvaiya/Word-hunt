@@ -190,7 +190,7 @@ export const SOUND_MATCH_INTERIM = 0.88;
 export const SOUND_MATCH_RETRY = 0.6;
 /** Needed when the sound is very short, or when another word in the game was clearly heard. */
 const SOUND_MATCH_SURE = 0.92;
-/** The best alien must beat the runner-up by this much; otherwise it is too close to call. */
+/** While text is changing, the best alien must beat the runner-up by this much. */
 const SOUND_MARGIN = 0.05;
 
 const IGNORED = new Set('a an the i is it in on of to and he she we me my at am are was um uh oh'.split(' '));
@@ -219,20 +219,24 @@ export function findSoundMatch(
   alternatives.forEach((alt, rank) => {
     // Only the newest words: older ones in a long phrase have already had their chance.
     const words = tokenize(alt);
-    // Filler words are noise inside a phrase, but said alone they are an attempt ("and" for "end").
+    // Filler words are noise inside a phrase, unless one is a known mishearing of a word on
+    // screen: browsers join separate words, so "end" often arrives as "cold and".
     const alone = new Set(words).size === 1;
     // Saying the same thing twice in a row is a deliberate attempt, so meet the player halfway.
     const enough = alone && words.length > 1 ? Math.min(minScore, SOUND_MATCH_RETRY) : minScore;
     for (const tok of candidateTokens(words.slice(-3))) {
-      if (consumed.has(tok) || (!alone && (tok.length < 2 || IGNORED.has(tok)))) continue;
+      if (consumed.has(tok)) continue;
+      const filler = !alone && (tok.length < 2 || IGNORED.has(tok));
       targets.forEach((target, i) => {
         if (mode === 'synonym' && shownForms(target.entry).includes(tok)) return;
         for (const answer of acceptedAnswers(target.entry, mode)) {
           if (MISHEARD.get(answer)?.has(tok)) {
-            const sure = 0.97 - rank * 0.005;
+            // Two aliens can share a mishearing ("gold" for cold and old): the closer sound wins.
+            const sure = 0.95 + soundSimilarity(tok, answer) * 0.03 - rank * 0.005;
             if (sure > scored[i].score) scored[i] = { id: target.id, token: tok, score: sure };
             continue;
           }
+          if (filler) continue;
           // A stray plural ("vegetables") is still the right word.
           const plural = tok.length > 3 && tok.endsWith('s') ? soundSimilarity(tok.slice(0, -1), answer) - 0.03 : 0;
           const score = Math.max(soundSimilarity(tok, answer), plural) - rank * 0.005;
@@ -246,6 +250,9 @@ export function findSoundMatch(
   scored.sort((a, b) => b.score - a.score);
   const [best, second] = scored;
   if (!best || best.score === 0) return null;
-  if (second && best.score - second.score < SOUND_MARGIN) return null;
+  // While text is still changing, wait if it is too close to call. Once it settles, hit the
+  // best one (or, on an exact tie, the alien nearest the ship) rather than nothing at all.
+  const settled = minScore <= SOUND_MATCH_FINAL;
+  if (!settled && second && best.score - second.score < SOUND_MARGIN) return null;
   return { id: best.id, token: best.token };
 }
